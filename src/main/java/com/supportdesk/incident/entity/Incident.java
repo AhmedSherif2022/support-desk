@@ -1,4 +1,5 @@
 package com.supportdesk.incident.entity;
+import com.supportdesk.azure.enums.SyncStatus;
 import com.supportdesk.common.entity.BaseEntity;
 import com.supportdesk.customer.enums.Platform;
 import com.supportdesk.incident.enums.IncidentStatus;
@@ -45,6 +46,20 @@ public class Incident extends BaseEntity
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
+    // ---- E5 (Member 2): the incident's own Azure work item. Null until the outbox created it.
+    @Column(name = "work_item_id")
+    private Long workItemId;
+
+    @Column(name = "azure_state", length = 40)
+    private String azureState;
+
+    @Column(name = "azure_revision")
+    private Integer azureRevision;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sync_status", length = 10)
+    private SyncStatus syncStatus;                    // null = no work item asked for yet
+
 
     public Incident(String errorCode, Platform platform, String service, Instant firstOccurredAt, Instant lastOccurredAt)
     {
@@ -66,6 +81,32 @@ public class Incident extends BaseEntity
             lastOccurredAt = latest;
         }
         this.affectedCustomerCount = affectedCustomerCount;
+    }
+
+    /** E5-S2: the work item was queued in the outbox. */
+    public void markWorkItemQueued()
+    {
+        if (this.syncStatus == null) {
+            this.syncStatus = SyncStatus.PENDING;
+        }
+    }
+
+    /** E5-S2: Azure created the work item (or S4 reconciled it). */
+    public void markWorkItemSynced(long workItemId, String state, int revision)
+    {
+        this.workItemId = workItemId;
+        this.azureState = state;
+        this.azureRevision = revision;
+        this.syncStatus = SyncStatus.SYNCED;
+    }
+
+    /** E5-S4: a newer revision arrived from Azure. */
+    public void applyAzureChange(String state, int revision)
+    {
+        if (state != null) {
+            this.azureState = state;
+        }
+        this.azureRevision = revision;
     }
 
     public void markSreFixed()

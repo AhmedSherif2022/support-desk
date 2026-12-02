@@ -11,7 +11,7 @@ class CustomerTokenServiceTest
     private static CustomerTokenService service(String secret)
     {
         return new CustomerTokenService(new AzureDevOpsProperties(AzureDevOpsProperties.Mode.FAKE, null, null, "Bug",
-                null, "http://localhost:4200", secret, null));
+                null, "http://localhost:4200", secret, null, null));
     }
 
     @Test

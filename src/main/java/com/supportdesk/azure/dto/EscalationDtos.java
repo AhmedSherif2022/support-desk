@@ -44,7 +44,9 @@ public final class EscalationDtos
                     types = {"string", "null"}) String azureState,
             @Schema(description = "One sentence for the agent.",
                     example = "Azure DevOps is not reachable right now. We keep retrying automatically; no action is needed.")
-            String message)
+            String message,
+            @Schema(description = "Set when the ticket joined an open incident: no new work item was made, the ticket follows the incident's work item (workItemId). Null otherwise.", example = "7",
+                    types = {"integer", "null"}) Long incidentId)
     {
     }
 

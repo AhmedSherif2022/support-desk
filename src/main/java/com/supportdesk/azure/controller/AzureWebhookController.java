@@ -19,10 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Optional;
 
-/**
- * E5-S4: Azure DevOps service hook endpoint. Public in Permissions (Azure has no portal login); the secret or
- * signature is checked here instead. The body is read as raw text because the HMAC covers the exact bytes.
- */
+
 @RestController
 @RequestMapping("/api/integrations/azure")
 @RequiredArgsConstructor
@@ -40,7 +37,7 @@ public class AzureWebhookController
     @Operation(summary = "Receive a work item change from Azure DevOps (E5-S4)",
             description = "401 bad or missing signature/secret; 400 body is not a work item event; "
                     + "404 unknown work item (rejected and logged); 202 accepted (also when the revision is older and ignored).")
-    @PostMapping(value = "/webhook", consumes = MediaType.ALL_VALUE)
+    @PostMapping(value = "/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> receive(@RequestBody String body,
                                         @RequestHeader(name = SIGNATURE_HEADER, required = false) String signature,
                                         @RequestHeader(name = SECRET_HEADER, required = false) String secret)

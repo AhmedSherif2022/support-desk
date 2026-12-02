@@ -21,6 +21,8 @@ import java.time.Duration;
  * @param personalAccessToken  PAT with "Work Items (read and write)"
  * @param portalBaseUrl        base URL of the portal, for the ticket link in the work item
  * @param customerTokenSecret  key for the masked customer token (HMAC); never sent anywhere
+ * @param webhookSecret        secret that proves a webhook comes from Azure DevOps (E5-S4); env AZURE_WEBHOOK_SECRET.
+ *                             Empty = every webhook is rejected.
  */
 @Validated
 @ConfigurationProperties(prefix = "supportdesk.azure")
@@ -32,6 +34,7 @@ public record AzureDevOpsProperties(
         String personalAccessToken,
         @DefaultValue("http://localhost:4200") String portalBaseUrl,
         @NotNull String customerTokenSecret,
+        String webhookSecret,
         @Valid @DefaultValue Outbox outbox)
 {
     public enum Mode

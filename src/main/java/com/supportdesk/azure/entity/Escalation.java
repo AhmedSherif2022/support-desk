@@ -62,6 +62,19 @@ public class Escalation extends BaseEntity
 
     private Instant lastSyncedAt;
 
+    // ---- E5-S4 (Member 2): what SRE reports back. Only comments tagged public ever reach latestPublicUpdate.
+    @Column(length = 200)
+    private String sreOwner;
+
+    @Column(columnDefinition = "TEXT")
+    private String latestPublicUpdate;
+
+    @Column(columnDefinition = "TEXT")
+    private String rcaSummary;
+
+    // ---- E5-S2 (Member 2): set when the ticket joined an open incident instead of getting its own work item.
+    private Long incidentId;
+
     public Escalation(Ticket ticket, String reason, EscalationUrgency urgency, User escalatedBy, Instant now)
     {
         this.ticket = ticket;
@@ -77,6 +90,51 @@ public class Escalation extends BaseEntity
         this.workItemId = workItem.id();
         this.azureState = workItem.state();
         this.azureRevision = workItem.revision();
+        this.syncStatus = SyncStatus.SYNCED;
+        this.lastSyncedAt = now;
+    }
+
+    /**
+     * E5-S2: this ticket shares the incident's work item. workItemId may still be null when the incident's work item
+     * is waiting in the outbox; {@link #syncFromIncident} fills it in later.
+     */
+    public void joinIncident(Long incidentId, Long workItemId, String azureState, Integer azureRevision, Instant now)
+    {
+        this.incidentId = incidentId;
+        if (workItemId != null) {
+            this.workItemId = workItemId;
+            this.azureState = azureState;
+            this.azureRevision = azureRevision;
+            this.syncStatus = SyncStatus.SYNCED;
+            this.lastSyncedAt = now;
+        }
+    }
+
+    /** E5-S2: the incident's work item was just created. */
+    public void syncFromIncident(WorkItem workItem, Instant now)
+    {
+        markSynced(workItem, now);
+    }
+
+    /**
+     * E5-S4: take what Azure just told us. Null values keep what we already have (a webhook for a state change has
+     * no comment). The caller has already checked the revision is newer.
+     */
+    public void applyAzureChange(String state, int revision, String owner, String publicUpdate, String rca, Instant now)
+    {
+        if (state != null) {
+            this.azureState = state;
+        }
+        this.azureRevision = revision;
+        if (owner != null) {
+            this.sreOwner = owner;
+        }
+        if (publicUpdate != null) {
+            this.latestPublicUpdate = publicUpdate;
+        }
+        if (rca != null) {
+            this.rcaSummary = rca;
+        }
         this.syncStatus = SyncStatus.SYNCED;
         this.lastSyncedAt = now;
     }
