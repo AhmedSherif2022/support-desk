@@ -16,6 +16,7 @@ import com.supportdesk.azure.enums.SyncStatus;
 import com.supportdesk.azure.repository.AzureOutboxRepository;
 import com.supportdesk.azure.repository.EscalationRepository;
 import com.supportdesk.common.enums.ErrorCode;
+import com.supportdesk.incident.entity.Incident;
 import com.supportdesk.common.exception.ApiException;
 import com.supportdesk.common.exception.BusinessRuleException;
 import com.supportdesk.ticket.entity.Ticket;
@@ -30,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * E5-S1: an agent escalates a ticket to SRE. In one transaction: the ticket moves to Escalated (step HAND_OVER),
@@ -53,6 +55,7 @@ public class EscalationService
     private final EscalationPayloadBuilder payloadBuilder;
     private final CurrentUserService currentUserService;
     private final AuditService auditService;
+    private final IncidentWorkItemService incidentWorkItemService;   // E5-S2
     private final Clock clock;
 
     @Transactional
@@ -72,18 +75,22 @@ public class EscalationService
         Instant now = clock.instant();
         Escalation escalation = escalationRepository.save(new Escalation(ticket, reason, request.urgency(), agent, now));
 
-        // TODO (E5-S2, Member 2): an open incident on the same service + error code -> link to its work item instead.
-        String key = workItemKey(ticket);
-        outboxService.queueWorkItem(OutboxAggregate.TICKET, ticket.getId(),
-                payloadBuilder.build(ticket, escalation, key).toWorkItemRequest());
+        // E5-S2: an open incident on the same service + error code -> join its work item, queue no new one.
+        Optional<Incident> incident = incidentWorkItemService.joinOpenIncident(ticket, escalation);
+        String key = incident.isPresent() ? "INCIDENT-" + incident.get().getId() : workItemKey(ticket);
+        if (incident.isEmpty()) {
+            outboxService.queueWorkItem(OutboxAggregate.TICKET, ticket.getId(),
+                    payloadBuilder.build(ticket, escalation, key).toWorkItemRequest());
+        }
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("urgency", request.urgency().name());
         after.put("workItemKey", key);
+        incident.ifPresent(i -> after.put("incidentId", i.getId()));
         auditService.recordForCurrentUser(AuditAction.TICKET_ESCALATED, "TICKET",
                 String.valueOf(ticket.getTicketNumber()), null, after);
 
-        return toDto(escalation, QUEUED);
+        return toDto(escalation, incident.isPresent() ? joinedMessage(escalation) : QUEUED);
     }
 
     @Transactional(readOnly = true)
@@ -115,8 +122,21 @@ public class EscalationService
         return "TICKET-" + ticket.getTicketNumber();
     }
 
+    /** E5-S2: tells the agent which incident and work item the ticket joined. */
+    private static String joinedMessage(Escalation escalation)
+    {
+        String item = escalation.getWorkItemId() == null
+                ? "its work item is being created in Azure DevOps"
+                : "SRE work item " + escalation.getWorkItemId();
+        return "Joined open incident #" + escalation.getIncidentId() + ": " + item
+                + ". No new work item was made; no action is needed.";
+    }
+
     private String messageFor(Escalation escalation, String key)
     {
+        if (escalation.getIncidentId() != null && escalation.getSyncStatus() != SyncStatus.FAILED) {
+            return joinedMessage(escalation);
+        }
         return switch (escalation.getSyncStatus()) {
             case SYNCED -> "SRE work item " + escalation.getWorkItemId() + " (" + escalation.getAzureState() + ").";
             case FAILED -> FAILED;
@@ -133,6 +153,6 @@ public class EscalationService
         SyncStatus sync = e.getSyncStatus();
         return new EscalationDto(ticket.displayNumber(), ticket.getStatus(), e.getUrgency(), e.getReason(),
                 e.getEscalatedBy() == null ? null : e.getEscalatedBy().getFullName(), e.getEscalatedAt(),
-                sync, sync.getLabel(), e.getWorkItemId(), e.getAzureState(), message);
+                sync, sync.getLabel(), e.getWorkItemId(), e.getAzureState(), message, e.getIncidentId());
     }
 }

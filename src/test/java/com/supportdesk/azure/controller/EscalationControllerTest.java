@@ -48,7 +48,7 @@ class EscalationControllerTest
     private static final String URL = "/api/tickets/2001/escalation";
     private static final EscalationDto PENDING = new EscalationDto("#2001", TicketStatus.ESCALATED,
             EscalationUrgency.HIGH, "Debited but not credited", "Mona", Instant.parse("2026-11-26T10:00:00Z"),
-            SyncStatus.PENDING, "pending · retrying", null, null, "Sent to SRE.");
+            SyncStatus.PENDING, "pending · retrying", null, null, "Sent to SRE.", null);
 
     @Autowired private MockMvc mockMvc;
     @MockitoBean private EscalationService escalationService;

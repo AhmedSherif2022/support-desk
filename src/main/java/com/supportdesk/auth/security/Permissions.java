@@ -42,7 +42,8 @@ public final class Permissions
 
     public static final List<String> PUBLIC_POST = List.of(
             "/api/auth/login",
-            "/api/auth/refresh");
+            "/api/auth/refresh",
+            "/api/integrations/azure/webhook");   // E5-S4: no login; the signature is checked in the controller
 
 
     public static final List<String> PUBLIC_ANY = List.of(

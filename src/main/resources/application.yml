@@ -59,6 +59,7 @@ supportdesk:
     work-item-type: ${AZURE_WORK_ITEM_TYPE:Bug}
     personal-access-token: ${AZURE_PAT:}
     portal-base-url: ${PORTAL_BASE_URL:http://localhost:4200}
+    webhook-secret: ${AZURE_WEBHOOK_SECRET:}          # E5-S4: shared secret for POST /api/integrations/azure/webhook
     customer-token-secret: ${AZURE_CUSTOMER_TOKEN_SECRET:${JWT_SECRET}}   # HMAC key for the masked customer token
     outbox:
       poll-interval: 15s

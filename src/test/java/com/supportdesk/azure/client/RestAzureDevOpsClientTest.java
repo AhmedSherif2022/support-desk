@@ -42,7 +42,7 @@ class RestAzureDevOpsClientTest
         RestClient.Builder builder = RestClient.builder();
         azure = MockRestServiceServer.bindTo(builder).build();
         client = new RestAzureDevOpsClient(new AzureDevOpsProperties(AzureDevOpsProperties.Mode.REST, "bank", "support",
-                "Bug", "my-pat", "https://portal", "secret", null), builder);
+                "Bug", "my-pat", "https://portal", "secret", null, null), builder);
     }
 
     @Test
@@ -101,7 +101,7 @@ class RestAzureDevOpsClientTest
     void restModeWithoutCredentialsFailsAtStartup()
     {
         assertThatThrownBy(() -> new RestAzureDevOpsClient(new AzureDevOpsProperties(AzureDevOpsProperties.Mode.REST,
-                "bank", "support", "Bug", "", "https://portal", "secret", null), RestClient.builder()))
+                "bank", "support", "Bug", "", "https://portal", "secret", null, null), RestClient.builder()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("AZURE_PAT");
     }

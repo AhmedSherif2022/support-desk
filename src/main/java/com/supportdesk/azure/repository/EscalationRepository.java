@@ -2,8 +2,12 @@ package com.supportdesk.azure.repository;
 
 import com.supportdesk.azure.entity.Escalation;
 import org.springframework.data.jpa.repository.EntityGraph;
+import com.supportdesk.azure.enums.SyncStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface EscalationRepository extends JpaRepository<Escalation, Long>
@@ -15,4 +19,16 @@ public interface EscalationRepository extends JpaRepository<Escalation, Long>
 
     /** Member 2: the webhook finds the escalation by its Azure work item. */
     Optional<Escalation> findByWorkItemId(Long workItemId);
+
+    /** E5-S4: one work item can serve several escalations (all the tickets that joined its incident, E5-S2). */
+    @EntityGraph(attributePaths = {"ticket"})
+    List<Escalation> findAllByWorkItemId(Long workItemId);
+
+    /** E5-S2: escalations that joined this incident (also those still waiting for its work item number). */
+    @EntityGraph(attributePaths = {"ticket"})
+    List<Escalation> findByIncidentId(Long incidentId);
+
+    /** E5-S4 reconciliation: the work items we believe are in sync. */
+    @Query("SELECT DISTINCT e.workItemId FROM Escalation e WHERE e.syncStatus = :status AND e.workItemId IS NOT NULL")
+    List<Long> findWorkItemIdsBySyncStatus(@Param("status") SyncStatus status);
 }

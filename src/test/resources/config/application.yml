@@ -5,3 +5,6 @@ supportdesk:
       # Tests run the Azure outbox worker themselves (OutboxWorker.runOnce). A scheduled run from another cached
       # test context would send their messages through a different fake Azure DevOps.
       poll-interval: 1h
+    reconciliation:
+      interval: 1h            # tests call ReconciliationJob.runOnce() themselves
+      initial-delay: 1h
