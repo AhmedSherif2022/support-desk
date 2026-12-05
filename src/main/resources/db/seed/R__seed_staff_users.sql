@@ -4,8 +4,8 @@
 -- Password for all three: Password123!  Stored as BCrypt (cost 10) of SHA-256(Password123!), because the
 -- browser sends the SHA-256, never the password itself.
 INSERT INTO users (username, password_hash, full_name, email, mobile_number, role, created_at, updated_at)
-VALUES ('mona',    '$2a$10$m4jvxPe7GKccw/A8eO8Bau7nYzRr2k1My5YNt.NhggDLfMLWIjN/i', 'Mona Hassan',    'mona@supportdesk.local',    '+201000000101', 'AGENT',       now(), now()),
-       ('youssef', '$2a$10$m4jvxPe7GKccw/A8eO8Bau7nYzRr2k1My5YNt.NhggDLfMLWIjN/i', 'Youssef Waleed', 'youssef@supportdesk.local', '+201000000102', 'GUIDE_ADMIN', now(), now()),
-       ('nour',    '$2a$10$m4jvxPe7GKccw/A8eO8Bau7nYzRr2k1My5YNt.NhggDLfMLWIjN/i', 'Nour Ibrahim',   'nour@supportdesk.local',    '+201000000103', 'REVIEWER',    now(), now())
+VALUES ('mona.hassan',    '$2a$10$m4jvxPe7GKccw/A8eO8Bau7nYzRr2k1My5YNt.NhggDLfMLWIjN/i', 'Mona Hassan',    'mona@supportdesk.local',    '+201000000101', 'AGENT',       now(), now()),
+       ('youssef.waleed', '$2a$10$m4jvxPe7GKccw/A8eO8Bau7nYzRr2k1My5YNt.NhggDLfMLWIjN/i', 'Youssef Waleed', 'youssef@supportdesk.local', '+201000000102', 'GUIDE_ADMIN', now(), now()),
+       ('nour.ibrahim',   '$2a$10$m4jvxPe7GKccw/A8eO8Bau7nYzRr2k1My5YNt.NhggDLfMLWIjN/i', 'Nour Ibrahim',   'nour@supportdesk.local',    '+201000000103', 'REVIEWER',    now(), now())
 ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash,   -- move old local rows to the new hash
                                      full_name     = EXCLUDED.full_name;

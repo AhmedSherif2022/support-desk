@@ -41,7 +41,7 @@ public interface AuditApi
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: only Admin and Reviewer may read the audit log",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     PageResponse<AuditLogResponse> search(
-            @Parameter(example = "mona") @RequestParam(required = false) String username,
+            @Parameter(example = "mona.hassan") @RequestParam(required = false) String username,
             @RequestParam(required = false) AuditAction action,
             @Parameter(example = "CUSTOMER") @RequestParam(required = false) String entity,
             @Parameter(example = "CIF-100245") @RequestParam(required = false) String entityId,

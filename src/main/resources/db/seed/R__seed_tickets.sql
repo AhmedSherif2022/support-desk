@@ -20,7 +20,7 @@ SELECT 2001, c.id, cat.id,
        now(), now()
 FROM customers c
 JOIN ticket_categories cat ON cat.code = 'PAYMENT_FAILED'
-LEFT JOIN users u ON u.username = 'mona'
+LEFT JOIN users u ON u.username = 'mona.hassan'
 WHERE c.cif = 'CIF-100245'
 ON CONFLICT (ticket_number) DO NOTHING;
 
@@ -41,7 +41,7 @@ SELECT 2002, c.id, cat.id,
        now(), now()
 FROM customers c
 JOIN ticket_categories cat ON cat.code = 'LOGIN_FAILED'
-LEFT JOIN users u ON u.username = 'mona'
+LEFT JOIN users u ON u.username = 'mona.hassan'
 WHERE c.cif = 'CIF-100101'
 ON CONFLICT (ticket_number) DO NOTHING;
 
@@ -62,7 +62,7 @@ SELECT 2003, c.id, cat.id,
        now(), now()
 FROM customers c
 JOIN ticket_categories cat ON cat.code = 'APP_CRASHING'
-LEFT JOIN users u ON u.username = 'mona'
+LEFT JOIN users u ON u.username = 'mona.hassan'
 WHERE c.cif = 'CIF-100311'
 ON CONFLICT (ticket_number) DO NOTHING;
 
@@ -83,6 +83,6 @@ SELECT 2004, c.id, cat.id,
        now(), now()
 FROM customers c
 JOIN ticket_categories cat ON cat.code = 'TRANSFER_FAILED'
-LEFT JOIN users u ON u.username = 'mona'
+LEFT JOIN users u ON u.username = 'mona.hassan'
 WHERE c.cif = 'CIF-100245'
 ON CONFLICT (ticket_number) DO NOTHING;

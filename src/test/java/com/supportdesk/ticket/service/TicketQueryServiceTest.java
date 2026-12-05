@@ -1,9 +1,11 @@
 package com.supportdesk.ticket.service;
 
 import com.supportdesk.auth.entity.User;
+import com.supportdesk.auth.service.CurrentUserService;
 import com.supportdesk.customer.entity.Customer;
 import com.supportdesk.customer.enums.Platform;
 import com.supportdesk.guide.service.GuideMatcher;
+import com.supportdesk.ticket.dto.OpenByCategoryResponse;
 import com.supportdesk.ticket.enums.QueueChip;
 import com.supportdesk.ticket.enums.QueueSort;
 import com.supportdesk.ticket.config.TicketProperties;
@@ -15,6 +17,7 @@ import com.supportdesk.ticket.entity.TicketCategory;
 import com.supportdesk.ticket.enums.TicketOrigin;
 import com.supportdesk.ticket.enums.TicketPriority;
 import com.supportdesk.ticket.enums.TicketStatus;
+import com.supportdesk.ticket.repository.TicketCategoryRepository;
 import com.supportdesk.ticket.repository.TicketRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,12 @@ class TicketQueryServiceTest
     @Mock
     private TicketRepository tickets;
 
+    @Mock
+    private TicketCategoryRepository categoryRepository;
+
+    @Mock
+    private CurrentUserService currentUserService;
+
     private SlaService slaService;
     private TicketQueryService query;
     private Customer sara;
@@ -57,7 +66,7 @@ class TicketQueryServiceTest
         slaService = new SlaService(properties(), clock);
         GuideMatcher guides = mock(GuideMatcher.class);
         lenient().when(guides.loadAvailability()).thenReturn(ticket -> true);
-        query = new TicketQueryService(tickets, slaService, guides);
+        query = new TicketQueryService(tickets, categoryRepository, currentUserService, slaService, guides);
 
         sara = mock(Customer.class);
         lenient().when(sara.getCif()).thenReturn("CIF-100245");
@@ -229,6 +238,33 @@ class TicketQueryServiceTest
         // and the service applies exactly these comparators to the loaded tickets
         assertThat(query.queue(null, QueueSort.PRIORITY).tickets()).extracting(QueueTicketResponse::number)
                 .containsExactly("#2003", "#2002", "#2001", "#2004");
+    }
+
+    @Test
+    void openByCategoryReturnsAggregatedCountsAndTotalForCurrentAgent()
+    {
+        when(currentUserService.getCurrentUserId()).thenReturn(42L);
+        TicketCategoryRepository.CategoryOpenCountProjection p1 = mock(TicketCategoryRepository.CategoryOpenCountProjection.class);
+        when(p1.getCode()).thenReturn("AUTHENTICATION");
+        when(p1.getName()).thenReturn("Authentication");
+        when(p1.getOpenCount()).thenReturn(3L);
+
+        TicketCategoryRepository.CategoryOpenCountProjection p2 = mock(TicketCategoryRepository.CategoryOpenCountProjection.class);
+        when(p2.getCode()).thenReturn("OTP");
+        when(p2.getName()).thenReturn("OTP");
+        when(p2.getOpenCount()).thenReturn(0L);
+
+        when(categoryRepository.countOpenByParentCategoryForAgent(org.mockito.ArgumentMatchers.eq(42L), anyCollection()))
+                .thenReturn(List.of(p1, p2));
+
+        OpenByCategoryResponse response = query.openByCategory();
+
+        assertThat(response.totalOpen()).isEqualTo(3L);
+        assertThat(response.categories()).hasSize(2);
+        assertThat(response.categories().get(0))
+                .isEqualTo(new OpenByCategoryResponse.CategoryCount("AUTHENTICATION", "Authentication", 3L));
+        assertThat(response.categories().get(1))
+                .isEqualTo(new OpenByCategoryResponse.CategoryCount("OTP", "OTP", 0L));
     }
 
     private static QueueTicketResponse row(Long id, TicketPriority priority, int percentUsed, long remainingSeconds,

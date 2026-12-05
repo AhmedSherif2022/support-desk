@@ -27,7 +27,7 @@ FROM (VALUES
 JOIN ticket_categories p ON p.code = s.parent_code
 ON CONFLICT (code) DO NOTHING;
 
--- ---------------------------------------------------------------- 30 tickets, all assigned to agent "mona"
+-- ---------------------------------------------------------------- 30 tickets, all assigned to agent "mona.hassan"
 INSERT INTO tickets (ticket_number, customer_id, category_id, title, description,
                      priority, status, origin, platform, error_code, reference,
                      assigned_agent_id, created_by_id,
@@ -86,5 +86,5 @@ FROM (VALUES
 JOIN customers c           ON c.cif = t.cif
 JOIN ticket_categories cat ON cat.code = t.sub_code
 JOIN (VALUES ('CRITICAL', 120), ('HIGH', 480), ('MEDIUM', 1440), ('LOW', 4320)) AS tgt (prio, mins) ON tgt.prio = t.prio
-LEFT JOIN users u          ON u.username = 'mona'
+LEFT JOIN users u          ON u.username = 'mona.hassan'
 ON CONFLICT (ticket_number) DO NOTHING;
