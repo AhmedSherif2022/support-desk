@@ -44,11 +44,10 @@ public class EscalationPayloadBuilder
     public EscalationPayload build(Ticket ticket, Escalation escalation, String idempotencyKey)
     {
         Customer customer = ticket.getCustomer();
-        String name = customer.getFullName();
         TicketCategory category = ticket.getCategory();
         String service = category.getParent() == null ? category.getCode() : category.getParent().getCode();
 
-        String summary = scrub(ticket.getTitle() + " - " + ticket.getDescription(), name);
+        String summary = scrub(ticket.getTitle() + " - " + ticket.getDescription(), customer);
         if (summary.length() > SUMMARY_MAX) {
             summary = summary.substring(0, SUMMARY_MAX) + "...";
         }
@@ -69,7 +68,7 @@ public class EscalationPayloadBuilder
                 ticket.getSlaDueAt(),
                 slaService.evaluate(ticket).label(),
                 guidePath(ticket),
-                scrub(escalation.getReason(), name),
+                scrub(escalation.getReason(), customer),
                 escalation.getUrgency());
     }
 

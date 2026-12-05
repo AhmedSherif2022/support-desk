@@ -7,9 +7,18 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface IncidentTicketRepository extends JpaRepository<IncidentTicket, Long>
 {
+    /** The incident a ticket was grouped into (a ticket belongs to at most one). */
+    @Query("SELECT it.incident.id FROM IncidentTicket it WHERE it.ticket.id = :ticketId")
+    Optional<Long> findIncidentIdByTicketId(@Param("ticketId") Long ticketId);
+
+    /** The ones among these tickets that were grouped into an incident. */
+    @Query("SELECT it.ticket.id FROM IncidentTicket it WHERE it.ticket.id IN :ticketIds")
+    List<Long> findTicketIdsIn(@Param("ticketIds") Collection<Long> ticketIds);
+
     @EntityGraph(attributePaths = {"ticket", "ticket.customer", "ticket.category"})
     List<IncidentTicket> findByIncidentIdOrderByLinkedAtAscIdAsc(Long incidentId);
 

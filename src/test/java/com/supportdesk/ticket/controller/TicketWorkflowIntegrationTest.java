@@ -1,6 +1,7 @@
 package com.supportdesk.ticket.controller;
 
 import com.jayway.jsonpath.JsonPath;
+import com.supportdesk.TestUsernames;
 import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.entity.AuditLog;
 import com.supportdesk.audit.repository.AuditLogRepository;
@@ -27,7 +28,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,7 +64,7 @@ class TicketWorkflowIntegrationTest
     @BeforeEach
     void newVerifiedAgent() throws Exception
     {
-        String username = "e3_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("workflow");
         String mobile = String.format("+2097%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User agent = userRepository.save(new User(username, "$2a$10$unused", "Ticket Test",
                 username + "@test.local", mobile, Role.AGENT));
@@ -165,7 +165,7 @@ class TicketWorkflowIntegrationTest
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/tickets/" + agentApproved).header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(jsonPath("$.nextAction").value("CONFIRM_FIX"))
-                .andExpect(jsonPath("$.nextActionLabel").value("Confirm fix"));
+                .andExpect(jsonPath("$.nextActionLabel").value("Call and confirm"));
         review(token, agentApproved, "REVIEWER_APPROVES", null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RESOLVED"));
 
@@ -285,7 +285,7 @@ class TicketWorkflowIntegrationTest
 
     private String tokenFor(Role role)
     {
-        String username = "e3_" + role.name().toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("workflow");
         String mobile = String.format("+2096%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User user = userRepository.save(new User(username, "$2a$10$unused", "Ticket Review", username + "@test.local",
                 mobile, role));

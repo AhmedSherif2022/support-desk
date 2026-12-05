@@ -30,6 +30,7 @@ import com.supportdesk.ticket.enums.TicketStatus;
 import com.supportdesk.ticket.enums.TicketStep;
 import com.supportdesk.ticket.event.TicketCreatedEvent;
 import com.supportdesk.ticket.event.TicketStatusChangedEvent;
+import com.supportdesk.azure.service.IncidentMembership;
 import com.supportdesk.ticket.event.TicketTransitionRejectedEvent;
 import com.supportdesk.ticket.exception.CategoryNotFoundException;
 import com.supportdesk.ticket.exception.DuplicateTicketException;
@@ -72,6 +73,7 @@ public class TicketService
     private final CustomerActivityRepository activityRepository;
     private final GuideMatcher guideMatcher;
     private final GuideRunRepository guideRuns;
+    private final IncidentMembership incidentMembership;
 
 
 
@@ -249,8 +251,14 @@ public class TicketService
                 : guideRuns.findByTicketIdAndCompletedAtIsNull(ticket.getId()).map(GuideRun::getId).orElse(null);
         StepActor actor = currentActor();
         TicketDto dto = TicketMapper.toDto(ticket, stepMachine.available(ticket.getStatus(), actor), slaService.evaluate(ticket),
-                guideMatcher.hasGuideFor(ticket), activeRun);
+                guideMatcher.hasGuideFor(ticket), activeRun, inIncident(ticket));
         return actor == StepActor.REVIEWER ? dto.withoutCustomer() : dto;   // E1-S2: the Reviewer never sees customer data
+    }
+
+    /** Only With SRE depends on it (E5-S6), so other tickets skip the lookup. */
+    private boolean inIncident(Ticket ticket)
+    {
+        return ticket.getStatus() == TicketStatus.WITH_SRE && incidentMembership.incidentOf(ticket.getId()).isPresent();
     }
 
     private StepActor currentActor()

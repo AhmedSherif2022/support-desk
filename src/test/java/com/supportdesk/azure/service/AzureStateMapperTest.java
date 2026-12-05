@@ -14,8 +14,9 @@ class AzureStateMapperTest
     @Test
     void activeAndAssignedAcceptTheTicket()
     {
-        assertThat(mapper.stepsFor(AzureState.ACTIVE)).containsExactly(TicketStep.SRE_ACCEPTS);
-        assertThat(mapper.stepsFor(AzureState.ASSIGNED)).containsExactly(TicketStep.SRE_ACCEPTS);
+        // FIX_FAILED only moves a Reopened ticket (a rejected fix, E5-S7): Bug workflows reopen to Active
+        assertThat(mapper.stepsFor(AzureState.ACTIVE)).containsExactly(TicketStep.SRE_ACCEPTS, TicketStep.FIX_FAILED);
+        assertThat(mapper.stepsFor(AzureState.ASSIGNED)).containsExactly(TicketStep.SRE_ACCEPTS, TicketStep.FIX_FAILED);
     }
 
     @Test

@@ -15,7 +15,9 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class FakeAzureDevOpsClient implements AzureDevOpsClient
 {
-    private final AtomicLong nextId = new AtomicLong(70_001);
+    // Starts from the clock, not a constant: each restart and each test context makes a new fake on the same database,
+    // and a reused id would send one webhook to every escalation that shares it.
+    private final AtomicLong nextId = new AtomicLong(System.currentTimeMillis());
     private final Map<String, WorkItem> byKey = new ConcurrentHashMap<>();
     private final Map<Long, WorkItemRequest> requests = new ConcurrentHashMap<>();
     private final List<String> comments = Collections.synchronizedList(new ArrayList<>());

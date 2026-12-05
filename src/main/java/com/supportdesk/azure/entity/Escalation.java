@@ -75,6 +75,9 @@ public class Escalation extends BaseEntity
     // ---- E5-S2 (Member 2): set when the ticket joined an open incident instead of getting its own work item.
     private Long incidentId;
 
+    // ---- E5-S6 (Member 3): the last time the agent asked SRE for an update (one per hour).
+    private Instant lastUpdateRequestedAt;
+
     public Escalation(Ticket ticket, String reason, EscalationUrgency urgency, User escalatedBy, Instant now)
     {
         this.ticket = ticket;
@@ -137,6 +140,12 @@ public class Escalation extends BaseEntity
         }
         this.syncStatus = SyncStatus.SYNCED;
         this.lastSyncedAt = now;
+    }
+
+    /** E5-S6: the agent asked SRE for an update now. */
+    public void recordUpdateRequest(Instant now)
+    {
+        this.lastUpdateRequestedAt = now;
     }
 
     /** Gave up after the maximum attempts (E5-S3). */

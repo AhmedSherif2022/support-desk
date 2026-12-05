@@ -24,7 +24,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- CATEGORY_CREATED: the Guide Admin added a ticket category or sub-category\n"
         + "- TICKET_ESCALATED: an agent escalated a ticket to SRE (reason and urgency; the work item is sent by the outbox)\n"
         + "- AZURE_SYNC_FAILED: a call to Azure DevOps failed the maximum number of times; the failed-integration alert fired\n"
-        + "- AZURE_WEBHOOK_RECEIVED, SRE_UPDATE_REQUESTED, FIX_CONFIRMED, FIX_REJECTED: reserved for E5 Members 2 and 3")
+        + "- AZURE_WEBHOOK_RECEIVED: an Azure DevOps change (webhook or reconciliation) was applied to a ticket or incident\n"
+        + "- SRE_UPDATE_REQUESTED: an agent asked SRE for an update (a comment went to the work item)\n"
+        + "- FIX_CONFIRMED: the customer confirmed the SRE fix (the ticket resolved)\n"
+        + "- FIX_REJECTED: the customer said the fix did not work (reopen comment to the work item when there is one; the ticket waits Reopened until SRE reopens it)")
 public enum AuditAction {
     ACCESS_DENIED,
     USER_LOGIN,

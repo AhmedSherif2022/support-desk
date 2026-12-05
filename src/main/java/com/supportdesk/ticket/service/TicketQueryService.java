@@ -1,6 +1,7 @@
 package com.supportdesk.ticket.service;
 
 import com.supportdesk.auth.service.CurrentUserService;
+import com.supportdesk.azure.service.IncidentMembership;
 import com.supportdesk.guide.service.GuideMatcher;
 import com.supportdesk.ticket.dto.OpenByCategoryResponse;
 import com.supportdesk.ticket.enums.NextAction;
@@ -26,6 +27,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -42,6 +44,7 @@ public class TicketQueryService
     private final CurrentUserService currentUserService;
     private final SlaService slaService;
     private final GuideMatcher guideMatcher;
+    private final IncidentMembership incidentMembership;
 
     @Transactional(readOnly = true)
     public OpenByCategoryResponse openByCategory()
@@ -64,8 +67,12 @@ public class TicketQueryService
         Instant now = slaService.now();
         Predicate<Ticket> hasGuide = guideMatcher.loadAvailability();
         // TODO (E8 triage): leave out tickets waiting for Guide Admin triage once that status exists.
-        List<QueueTicketResponse> open = tickets.findByStatusNotIn(CLOSED_STATUSES).stream()
-                .map(ticket -> toResponse(ticket, now, hasGuide.test(ticket)))
+        List<Ticket> openTickets = tickets.findByStatusNotIn(CLOSED_STATUSES);
+        // E5-S6: a With SRE ticket that follows an incident is never offered Ask SRE for update.
+        Set<Long> inIncident = incidentMembership.ticketsInIncidents(openTickets.stream()
+                .filter(ticket -> ticket.getStatus() == TicketStatus.WITH_SRE).map(Ticket::getId).toList());
+        List<QueueTicketResponse> open = openTickets.stream()
+                .map(ticket -> toResponse(ticket, now, hasGuide.test(ticket), inIncident.contains(ticket.getId())))
                 .sorted(order(order))
                 .toList();
 
@@ -76,10 +83,10 @@ public class TicketQueryService
         return new QueueResponse(selected, counts(open), visible);
     }
 
-    private QueueTicketResponse toResponse(Ticket ticket, Instant now, boolean guideAvailable)
+    private QueueTicketResponse toResponse(Ticket ticket, Instant now, boolean guideAvailable, boolean inIncident)
     {
         SlaSnapshot snapshot = slaService.evaluate(ticket, now);
-        NextAction next = NextAction.resolve(ticket.getStatus(), snapshot.state(), guideAvailable);
+        NextAction next = NextAction.resolve(ticket.getStatus(), snapshot.state(), guideAvailable, inIncident);
         return new QueueTicketResponse(
                 ticket.getId(),
                 ticket.displayNumber(),

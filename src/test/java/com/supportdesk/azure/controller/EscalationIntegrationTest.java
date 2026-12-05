@@ -1,5 +1,6 @@
 package com.supportdesk.azure.controller;
 
+import com.supportdesk.TestUsernames;
 import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.entity.AuditLog;
 import com.supportdesk.audit.repository.AuditLogRepository;
@@ -26,7 +27,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -246,7 +246,7 @@ class EscalationIntegrationTest
 
     private String tokenFor(Role role)
     {
-        String username = "esc_" + role.name().toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("esc");
         String mobile = String.format("+2094%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User user = userRepository.save(new User(username, "$2a$10$unused", "Escalation Test",
                 username + "@test.local", mobile, role));

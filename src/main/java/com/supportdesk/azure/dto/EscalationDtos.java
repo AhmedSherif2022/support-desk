@@ -67,4 +67,17 @@ public final class EscalationDtos
             Instant lastAttemptAt)
     {
     }
+
+    /** E5-S2 dialog (Member 3): before escalating, which incident and work item the ticket would join. */
+    public record EscalationPreviewDto(
+            @Schema(description = "True when an incident is open on the ticket's service and error code: escalating "
+                    + "joins its work item instead of making a new one.") boolean joinsIncident,
+            @Schema(example = "7", types = {"integer", "null"}) Long incidentId,
+            @Schema(description = "The incident's Azure DevOps work item; null while it is being created.",
+                    example = "70003", types = {"integer", "null"}) Long workItemNumber,
+            @Schema(description = "One sentence for the escalation dialog.",
+                    example = "This ticket will join open incident #7 and follow its SRE work item 70003; no new work item will be made.")
+            String message)
+    {
+    }
 }

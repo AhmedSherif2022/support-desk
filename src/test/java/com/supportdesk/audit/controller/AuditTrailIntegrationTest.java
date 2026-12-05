@@ -1,5 +1,6 @@
 package com.supportdesk.audit.controller;
 
+import com.supportdesk.TestUsernames;
 import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.entity.AuditLog;
 import com.supportdesk.audit.repository.AuditLogRepository;
@@ -259,7 +260,7 @@ class AuditTrailIntegrationTest
     /** A fresh user per test: the trail is permanent, and a locked user would stay locked across runs. */
     private User newUser(Role role)
     {
-        String username = "audit_" + role.name().toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("audit");
         String mobile = String.format("+2099%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         return userRepository.save(new User(username, passwordEncoder.encode(PasswordDigest.sha256Hex(PASSWORD)), "Audit Test",
                 username + "@test.local", mobile, role));

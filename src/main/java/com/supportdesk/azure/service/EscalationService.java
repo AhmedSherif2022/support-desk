@@ -8,6 +8,7 @@ import com.supportdesk.azure.dto.EscalationDtos.EscalateRequest;
 import com.supportdesk.azure.dto.EscalationDtos.EscalationDto;
 import com.supportdesk.azure.dto.EscalationDtos.FailedMessageDto;
 import com.supportdesk.azure.dto.EscalationDtos.OutboxSummaryDto;
+import com.supportdesk.azure.dto.EscalationDtos.EscalationPreviewDto;
 import com.supportdesk.azure.entity.AzureOutboxMessage;
 import com.supportdesk.azure.entity.Escalation;
 import com.supportdesk.azure.enums.OutboxAggregate;
@@ -100,6 +101,21 @@ public class EscalationService
         Escalation escalation = escalationRepository.findByTicketId(ticket.getId())
                 .orElseThrow(() -> new ApiException(ErrorCode.ESCALATION_NOT_FOUND));
         return toDto(escalation, messageFor(escalation, workItemKey(ticket)));
+    }
+
+    /** E5-S2 dialog (Member 3): before escalating, say which incident and work item the ticket would join. */
+    @Transactional(readOnly = true)
+    public EscalationPreviewDto preview(Long ticketNumber)
+    {
+        Ticket ticket = ticketService.getEntity(ticketNumber);
+        return incidentWorkItemService.openIncidentFor(ticket)
+                .map(incident -> new EscalationPreviewDto(true, incident.getId(), incident.getWorkItemId(),
+                        "This ticket will join open incident #" + incident.getId() + " and follow "
+                                + (incident.getWorkItemId() == null ? "its SRE work item (being created)"
+                                        : "its SRE work item " + incident.getWorkItemId())
+                                + "; no new work item will be made."))
+                .orElse(new EscalationPreviewDto(false, null, null,
+                        "A new SRE work item will be created for this ticket."));
     }
 
     /** Guide Admin: the failed-integration monitor (E5-S3). */

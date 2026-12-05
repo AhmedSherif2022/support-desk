@@ -246,9 +246,11 @@ public interface TicketApi
 
     @GetMapping("/{number}/timeline")
     @Operation(summary = "Timeline tab",
-            description = "Creation and every status change, newest first, read from the audit trail. Every row is "
-                    + "returned (no paging). before and after are JSON text, shaped as listed on the Audit tab. Draw a row as \"NEW → TROUBLESHOOTING by mona\" from "
-                    + "before.status, after.status and username.")
+            description = "Creation, every status change and every Ask SRE for update, newest first, read from the "
+                    + "audit trail. Every row is returned (no paging). before and after are JSON text, shaped as listed "
+                    + "on the Audit tab. Draw a status row as \"NEW → TROUBLESHOOTING by mona\" from before.status, "
+                    + "after.status and username; an SRE_UPDATE_REQUESTED row has no status: draw it as \"Asked SRE "
+                    + "for an update by mona\", with after.note when present.")
     @ApiResponse(responseCode = "200", description = "Timeline")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "403", description = "FORBIDDEN", content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -269,7 +271,12 @@ public interface TicketApi
                     + "path, durationSeconds, outcome, outcomeType}\n"
                     + "- GUIDE_STEP_FLAGGED: after {feedbackId, guideRunId, guideId, guideTitle, version, stepKey, question, "
                     + "answer}; no answer for the step an abandoned run stopped on; never the comment\n"
-                    + "- SLA_WARNING, SLA_BREACHED: by the system (userId null), after {percentUsed}\n\n"
+                    + "- SLA_WARNING, SLA_BREACHED: by the system (userId null), after {percentUsed}\n"
+                    + "- AZURE_WEBHOOK_RECEIVED: by the system, after {workItemId, revision, state, source}\n"
+                    + "- SRE_UPDATE_REQUESTED: after {workItemId, note}; note only when given, without customer data\n"
+                    + "- FIX_CONFIRMED: after {step}, plus reason when given\n"
+                    + "- FIX_REJECTED: after {step, reason, sentToSre}; sentToSre is false when the ticket has no "
+                    + "SRE work item to tell\n\n"
                     + "Each row also carries the actor's endpoint, httpMethod and ipAddress, as recorded.")
     @ApiResponse(responseCode = "200", description = "Audit records")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(schema = @Schema(implementation = ApiError.class)))

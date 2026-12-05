@@ -10,6 +10,7 @@ import com.supportdesk.azure.config.AzureDevOpsProperties;
 import com.supportdesk.azure.entity.AzureOutboxMessage;
 import com.supportdesk.azure.entity.Escalation;
 import com.supportdesk.azure.enums.OutboxAggregate;
+import com.supportdesk.azure.enums.OutboxOperation;
 import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
 import com.supportdesk.azure.repository.AzureOutboxRepository;
 import com.supportdesk.azure.repository.EscalationRepository;
@@ -120,7 +121,9 @@ public class OutboxMessageProcessor
                     message.getAttempts(), maxAttempts, delay, error.getMessage());
             return;
         }
-        if (message.getAggregateType() == OutboxAggregate.TICKET) {
+        // A comment that never went out (E5-S6, E5-S7) leaves the work item as it is: only a work item that was
+        // never created fails the escalation (and takes it out of reconciliation).
+        if (message.getAggregateType() == OutboxAggregate.TICKET && message.getOperation() == OutboxOperation.CREATE_WORK_ITEM) {
             escalationRepository.findByTicketId(message.getAggregateId()).ifPresent(Escalation::markFailed);
         }
         Map<String, Object> after = new LinkedHashMap<>();

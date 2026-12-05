@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Support Desk API",
-    "description": "Local Support Desk backend. Start Postgres (`docker compose up -d`) and the app, then run the whole collection with the Collection Runner: each request saves the tokens and numbers the next one needs. Run it against a local app only: it creates tickets and locks `nour` for 15 minutes.\n\nSeeded users (local profile, password `Password123!`): `mona` AGENT, `youssef` GUIDE_ADMIN, `nour` REVIEWER.\n\nFolders:\n1. Auth flow: log in, refresh, log out.\n2. Login errors: wrong password, bad bodies, and the lockout with its countdown.\n3. Permissions: each role's areas, and the audited 403.\n4. API docs: the OpenAPI spec.\n5. Home queue (E3-S4): the team's open tickets and the chips.\n6. Customer 360 (E2): search, verification, masking, diagnosis, activity.\n7. Ticket workspace (E3): categories, create, ticket steps (`POST /api/tickets/{number}/steps`), the Reviewer's review endpoints, the tabs, and the ticket list with its sort fields.\n8. Guided troubleshooting (E4): recommend, run and finish a guide for each outcome, and `activeGuideRunId`.\n9. Automatic tickets and incidents (E6): the monitor job, incidents, and grouping thresholds.\n10. Service health: the bank's services on the agent home, and the Guide Admin's degraded thresholds.\n\nFull reference with every field and error code: Swagger UI at `/swagger-ui.html` on the app, locally (http://localhost:8080/swagger-ui.html) and in production.",
+    "description": "Local Support Desk backend. Start Postgres (`docker compose up -d`) and the app, then run the whole collection with the Collection Runner: each request saves the tokens and numbers the next one needs. Run it against a local app only: it creates tickets and locks `nour` for 15 minutes.\n\nSeeded users (local profile, password `Password123!`): `mona` AGENT, `youssef` GUIDE_ADMIN, `nour` REVIEWER.\n\nFolders:\n1. Auth flow: log in, refresh, log out.\n2. Login errors: wrong password, bad bodies, and the lockout with its countdown.\n3. Permissions: each role's areas, and the audited 403.\n4. API docs: the OpenAPI spec.\n5. Home queue (E3-S4): the team's open tickets and the chips.\n6. Customer 360 (E2): search, verification, masking, diagnosis, activity.\n7. Ticket workspace (E3): categories, create, ticket steps (`POST /api/tickets/{number}/steps`), the Reviewer's review endpoints, the tabs, and the ticket list with its sort fields.\n8. Guided troubleshooting (E4): recommend, run and finish a guide for each outcome, and `activeGuideRunId`.\n9. Automatic tickets and incidents (E6): the monitor job, incidents, and grouping thresholds.\n10. Service health: the bank's services on the agent home, and the Guide Admin's degraded thresholds.\n11. Escalation to SRE (E5): escalation preview, the read-only SRE panel, Ask SRE for update, and Call and confirm, with the webhook playing Azure DevOps (set `webhookSecret`).\n\nFull reference with every field and error code: Swagger UI at `/swagger-ui.html` on the app, locally (http://localhost:8080/swagger-ui.html) and in production.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -10,9 +10,9 @@
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8080" },
-    { "key": "agentUsername", "value": "mona" },
-    { "key": "adminUsername", "value": "youssef" },
-    { "key": "lockUsername", "value": "nour" },
+    { "key": "agentUsername", "value": "mona.hassan" },
+    { "key": "adminUsername", "value": "youssef.waleed" },
+    { "key": "lockUsername", "value": "nour.ibrahim" },
     { "key": "plainPasswordAllowed", "value": "true" },
     { "key": "lockRetryAfter", "value": "" },
     { "key": "lockCountdown", "value": "" },
@@ -39,7 +39,12 @@
     { "key": "incidentMinCustomers", "value": "" },
     { "key": "incidentWindowMinutes", "value": "" },
     { "key": "healthMinCustomers", "value": "" },
-    { "key": "healthWindowMinutes", "value": "" }
+    { "key": "healthWindowMinutes", "value": "" },
+    { "key": "sreTicket", "value": "" },
+    { "key": "sreWorkItemId", "value": "" },
+    { "key": "sreNextRev", "value": "" },
+    { "key": "sreWaits", "value": "" },
+    { "key": "webhookSecret", "value": "" }
   ],
   "item": [
     {
@@ -3319,6 +3324,688 @@
               "raw": "{\n  \"minCustomers\": 5,\n  \"windowMinutes\": 15\n}"
             },
             "description": "Guide Admin only."
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Escalation to SRE (E5)",
+      "description": "The agent side of an escalation, against the in-memory Azure DevOps (AZURE_MODE=FAKE, the local default). Start the app with AZURE_WEBHOOK_SECRET set and put the same value in `webhookSecret`, so the webhook requests can play Azure. Run the folder in order: preview, escalate, the read-only SRE panel, Ask SRE for update (once an hour), then Call and confirm: still not working, and confirmed.",
+      "item": [
+        {
+          "name": "Login as mona (AGENT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('accessToken', j.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{agentUsername}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Verify the caller",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/customers/{{cif}}/verify",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passedChecks\": [\"DATE_OF_BIRTH\", \"MOBILE_ON_FILE\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "Create a Transfer Failed ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('sreTicket', j.number.replace('#', ''));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cif\": \"{{cif}}\",\n  \"categoryCode\": \"TRANSFER_FAILED\",\n  \"priority\": \"HIGH\",\n  \"title\": \"Transfer failed\",\n  \"description\": \"Transfer left the account but never arrived.\",\n  \"reference\": \"TRX-2026-00981\",\n  \"platform\": \"MOBILE\",\n  \"allowDuplicate\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Pick up ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('status is TROUBLESHOOTING', () => pm.expect(j.status).to.eql(\"TROUBLESHOOTING\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/steps",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"PICK_UP_TICKET\"\n}"
+            }
+          }
+        },
+        {
+          "name": "SRE panel before the escalation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));",
+                  "const j = pm.response.json();",
+                  "pm.test('code is ESCALATION_NOT_FOUND', () => pm.expect(j.code).to.eql(\"ESCALATION_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-panel",
+            "description": "The panel exists only once the ticket is escalated (E5-S5)."
+          }
+        },
+        {
+          "name": "Escalation dialog: what will happen (E5-S2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('joinsIncident is False', () => pm.expect(j.joinsIncident).to.eql(false));",
+                  "pm.test('message is A new SRE work item will be created for this ticket.', () => pm.expect(j.message).to.eql(\"A new SRE work item will be created for this ticket.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/escalation/preview",
+            "description": "When an open incident has the same service and error code, `joinsIncident` is true and the message names the incident and its work item; no new work item is made."
+          }
+        },
+        {
+          "name": "Escalate to SRE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/escalation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Debited but not credited; guide reached escalate.\",\n  \"urgency\": \"HIGH\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Ask SRE while the ticket is only Escalated",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422', () => pm.response.to.have.status(422));",
+                  "const j = pm.response.json();",
+                  "pm.test('code is SRE_UPDATE_NOT_ALLOWED', () => pm.expect(j.code).to.eql(\"SRE_UPDATE_NOT_ALLOWED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-update-requests",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Only a ticket With SRE can ask (E5-S6)."
+          }
+        },
+        {
+          "name": "SRE panel: synced (waits for the outbox worker)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (Number(pm.collectionVariables.get('sreWaits') || 0) > 0) { setTimeout(() => {}, 5000); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const tries = Number(pm.collectionVariables.get('sreWaits') || 0);",
+                  "if (j.syncStatus !== 'SYNCED' && tries < 6) {",
+                  "    pm.collectionVariables.set('sreWaits', tries + 1);",
+                  "    postman.setNextRequest(pm.info.requestName);",
+                  "    return;",
+                  "}",
+                  "pm.collectionVariables.set('sreWaits', 0);",
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('syncStatus is SYNCED', () => pm.expect(j.syncStatus).to.eql(\"SYNCED\"));",
+                  "pm.test('syncLabel is synced', () => pm.expect(j.syncLabel).to.eql(\"synced\"));",
+                  "pm.test('canAskForUpdate is False', () => pm.expect(j.canAskForUpdate).to.eql(false));",
+                  "pm.collectionVariables.set('sreWorkItemId', j.workItemNumber);",
+                  "pm.collectionVariables.set('sreNextRev', (j.revision || 0) + 1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-panel",
+            "description": "The outbox worker sends the work item every 15 seconds. This request repeats itself, 5 seconds apart, up to 6 times until the panel says synced."
+          }
+        },
+        {
+          "name": "Azure: SRE takes the work item (Active)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/integrations/azure/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Portal-Secret",
+                "value": "{{webhookSecret}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"workitem.updated\",\n  \"resource\": {\n    \"workItemId\": {{sreWorkItemId}},\n    \"rev\": {{sreNextRev}},\n    \"fields\": {\n      \"System.State\": { \"newValue\": \"Active\" },\n      \"System.AssignedTo\": { \"newValue\": \"Karim Adel\" }\n    },\n    \"comment\": \"[public] Fix found, deploying at 14:00.\"\n  }\n}"
+            },
+            "description": "Plays Azure DevOps: set `webhookSecret` to the local AZURE_WEBHOOK_SECRET first (never commit it). Only a comment that starts with [public] reaches the panel."
+          }
+        },
+        {
+          "name": "SRE panel: owner and latest update (E5-S5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('ticketStatus is WITH_SRE', () => pm.expect(j.ticketStatus).to.eql(\"WITH_SRE\"));",
+                  "pm.test('sreState is Active', () => pm.expect(j.sreState).to.eql(\"Active\"));",
+                  "pm.test('owner is Karim Adel', () => pm.expect(j.owner).to.eql(\"Karim Adel\"));",
+                  "pm.test('latestPublicUpdate is Fix found, deploying at 14:00.', () => pm.expect(j.latestPublicUpdate).to.eql(\"Fix found, deploying at 14:00.\"));",
+                  "pm.test('canAskForUpdate is True', () => pm.expect(j.canAskForUpdate).to.eql(true));",
+                  "pm.test('canConfirmFix is False', () => pm.expect(j.canConfirmFix).to.eql(false));",
+                  "pm.collectionVariables.set('sreNextRev', (j.revision || 0) + 1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-panel",
+            "description": "Read only: nothing here changes Azure. The work item number is shown without a link."
+          }
+        },
+        {
+          "name": "Ask SRE for update (E5-S6)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('canAskForUpdate is False', () => pm.expect(j.canAskForUpdate).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-update-requests",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Customer calls again, salary transfer is due tomorrow.\"\n}"
+            },
+            "description": "Posts a comment to the work item through the outbox (no CIF, name or mobile) and audits SRE_UPDATE_REQUESTED, which shows on the timeline. The body is optional."
+          }
+        },
+        {
+          "name": "Ask again within the hour",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('429', () => pm.response.to.have.status(429));",
+                  "const j = pm.response.json();",
+                  "pm.test('code is SRE_UPDATE_TOO_SOON', () => pm.expect(j.code).to.eql(\"SRE_UPDATE_TOO_SOON\"));",
+                  "pm.test('Says when', () => { pm.expect(j.retryAt).to.be.a('string'); pm.expect(pm.response.headers.get('Retry-After')).to.be.ok; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-update-requests",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Says when to ask again: `retryAt`, `retryAfterSeconds` and the Retry-After header."
+          }
+        },
+        {
+          "name": "Timeline records the request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('SRE_UPDATE_REQUESTED on the timeline', () => pm.expect(j.items.map(i => i.action)).to.include('SRE_UPDATE_REQUESTED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/timeline"
+          }
+        },
+        {
+          "name": "Azure: SRE resolves with an RCA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/integrations/azure/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Portal-Secret",
+                "value": "{{webhookSecret}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"workitem.updated\",\n  \"resource\": {\n    \"workItemId\": {{sreWorkItemId}},\n    \"rev\": {{sreNextRev}},\n    \"fields\": {\n      \"System.State\": { \"newValue\": \"Resolved\" },\n      \"Custom.RCASummary\": { \"newValue\": \"Core banking credit job was stuck; restarted.\" }\n    }\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Ticket: Call and confirm (E5-S7)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('status is IN_REVIEW', () => pm.expect(j.status).to.eql(\"IN_REVIEW\"));",
+                  "pm.test('nextAction is CONFIRM_FIX', () => pm.expect(j.nextAction).to.eql(\"CONFIRM_FIX\"));",
+                  "pm.test('nextActionLabel is Call and confirm', () => pm.expect(j.nextActionLabel).to.eql(\"Call and confirm\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}"
+          }
+        },
+        {
+          "name": "SRE panel: RCA and Call and confirm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('rcaSummary is Core banking credit job was stuck; restarted.', () => pm.expect(j.rcaSummary).to.eql(\"Core banking credit job was stuck; restarted.\"));",
+                  "pm.test('canConfirmFix is True', () => pm.expect(j.canConfirmFix).to.eql(true));",
+                  "pm.collectionVariables.set('sreNextRev', (j.revision || 0) + 1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-panel"
+          }
+        },
+        {
+          "name": "Still not working: Reopened",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('status is REOPENED', () => pm.expect(j.status).to.eql(\"REOPENED\"));",
+                  "pm.test('nextActionLabel is Wait for SRE', () => pm.expect(j.nextActionLabel).to.eql(\"Wait for SRE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/review/tickets/{{sreTicket}}/steps",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"REVIEWER_REJECTS\",\n  \"reason\": \"Customer still sees no credit after the restart.\"\n}"
+            },
+            "description": "Audited FIX_REJECTED. The reason goes to the work item as a reopen comment (no customer data). The ticket waits Reopened until SRE reopens the work item in Azure."
+          }
+        },
+        {
+          "name": "Azure: SRE reopens the work item (Active)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/integrations/azure/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Portal-Secret",
+                "value": "{{webhookSecret}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"workitem.updated\",\n  \"resource\": {\n    \"workItemId\": {{sreWorkItemId}},\n    \"rev\": {{sreNextRev}},\n    \"fields\": {\n      \"System.State\": { \"newValue\": \"Active\" }\n    }\n  }\n}"
+            },
+            "description": "Active (or Reopened) on a Reopened ticket moves it back to With SRE (system step FIX_FAILED)."
+          }
+        },
+        {
+          "name": "SRE panel: back With SRE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('ticketStatus is WITH_SRE', () => pm.expect(j.ticketStatus).to.eql(\"WITH_SRE\"));",
+                  "pm.test('sreState is Active', () => pm.expect(j.sreState).to.eql(\"Active\"));",
+                  "pm.collectionVariables.set('sreNextRev', (j.revision || 0) + 1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{sreTicket}}/sre-panel"
+          }
+        },
+        {
+          "name": "Azure: SRE resolves again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/integrations/azure/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Portal-Secret",
+                "value": "{{webhookSecret}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"workitem.updated\",\n  \"resource\": {\n    \"workItemId\": {{sreWorkItemId}},\n    \"rev\": {{sreNextRev}},\n    \"fields\": {\n      \"System.State\": { \"newValue\": \"Resolved\" }\n    }\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Customer confirms: resolved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('status is RESOLVED', () => pm.expect(j.status).to.eql(\"RESOLVED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/review/tickets/{{sreTicket}}/steps",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"REVIEWER_APPROVES\"\n}"
+            },
+            "description": "Audited FIX_CONFIRMED; the SLA stops."
+          }
+        },
+        {
+          "name": "Webhook without the secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/integrations/azure/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"workitem.updated\",\n  \"resource\": {\n    \"workItemId\": {{sreWorkItemId}},\n    \"rev\": {{sreNextRev}},\n    \"fields\": {\n      \"System.State\": { \"newValue\": \"Active\" }\n    }\n  }\n}"
+            }
           }
         }
       ]

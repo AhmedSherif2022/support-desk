@@ -1,6 +1,7 @@
 package com.supportdesk.guide.controller;
 
 import com.jayway.jsonpath.JsonPath;
+import com.supportdesk.TestUsernames;
 import com.supportdesk.audit.entity.AuditLog;
 import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.repository.AuditLogRepository;
@@ -21,7 +22,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,7 +59,7 @@ class GuideRunIntegrationTest
     @BeforeEach
     void newVerifiedAgent() throws Exception
     {
-        String username = "e4_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("guide");
         String mobile = String.format("+2098%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User agent = userRepository.save(new User(username, "$2a$10$unused", "Guide Test",
                 username + "@test.local", mobile, Role.AGENT));

@@ -45,18 +45,25 @@ public class IncidentWorkItemService
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Incident> joinOpenIncident(Ticket ticket, Escalation escalation)
     {
-        String errorCode = ticket.customerErrorCode();        // null when only the category default is known
-        if (errorCode == null) {
-            return Optional.empty();
-        }
-        Optional<Incident> open = incidentRepository.findFirstByServiceAndErrorCodeAndStatusOrderByIdAsc(
-                serviceOf(ticket), errorCode, IncidentStatus.OPEN);
+        Optional<Incident> open = openIncidentFor(ticket);
         open.ifPresent(incident -> {
             escalation.joinIncident(incident.getId(), incident.getWorkItemId(), incident.getAzureState(),
                     incident.getAzureRevision(), clock.instant());
             queueWorkItemIfMissing(incident);
         });
         return open;
+    }
+
+    /** The open incident on the ticket's service and error code, the one an escalation would join (E5-S2). */
+    @Transactional(readOnly = true)
+    public Optional<Incident> openIncidentFor(Ticket ticket)
+    {
+        String errorCode = ticket.customerErrorCode();        // null when only the category default is known
+        if (errorCode == null) {
+            return Optional.empty();
+        }
+        return incidentRepository.findFirstByServiceAndErrorCodeAndStatusOrderByIdAsc(
+                serviceOf(ticket), errorCode, IncidentStatus.OPEN);
     }
 
     /** One work item per incident: the outbox key INCIDENT-n is unique, so calling this twice is harmless. */

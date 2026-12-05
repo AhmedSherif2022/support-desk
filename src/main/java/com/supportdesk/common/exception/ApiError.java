@@ -13,7 +13,7 @@ public record ApiError
         @Schema(description = "The request path.", example = "/api/tickets/2001") String path,
         @Schema(description = "When the error happened.", example = "2026-11-16T10:00:00Z") Instant timestamp,
 
-        @Schema(description = "Only when the request can be retried later (ACCOUNT_LOCKED): the earliest retry time.",
+        @Schema(description = "Only when the request can be retried later (ACCOUNT_LOCKED, SRE_UPDATE_TOO_SOON): the earliest retry time.",
                 example = "2026-11-12T10:15:00Z", nullable = true)
         @JsonInclude(JsonInclude.Include.NON_NULL)
         Instant retryAt,

@@ -1,5 +1,6 @@
 package com.supportdesk.ticket.controller;
 
+import com.supportdesk.TestUsernames;
 import com.supportdesk.auth.entity.User;
 import com.supportdesk.auth.enums.Role;
 import com.supportdesk.auth.repository.UserRepository;
@@ -52,8 +53,8 @@ class OpenByCategoryIntegrationTest
     @BeforeEach
     void setUp()
     {
-        agentA = createUser("agent_a", Role.AGENT);
-        agentB = createUser("agent_b", Role.AGENT);
+        agentA = createUser("agenta", Role.AGENT);
+        agentB = createUser("agentb", Role.AGENT);
         tokenA = "Bearer " + jwtService.generateToken(agentA).token();
         tokenB = "Bearer " + jwtService.generateToken(agentB).token();
 
@@ -109,7 +110,7 @@ class OpenByCategoryIntegrationTest
 
     private User createUser(String prefix, Role role)
     {
-        String username = prefix + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique(prefix);
         String mobile = String.format("+2096%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         return userRepository.save(new User(username, "$2a$10$unused", "Test " + prefix,
                 username + "@test.local", mobile, role));
