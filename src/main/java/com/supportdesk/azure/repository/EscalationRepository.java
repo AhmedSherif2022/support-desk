@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,10 @@ public interface EscalationRepository extends JpaRepository<Escalation, Long>
     /** E5-S2: escalations that joined this incident (also those still waiting for its work item number). */
     @EntityGraph(attributePaths = {"ticket"})
     List<Escalation> findByIncidentId(Long incidentId);
+
+    /** E5-S6: the ones among these tickets escalated into an incident (E5-S2). */
+    @Query("SELECT e.ticket.id FROM Escalation e WHERE e.incidentId IS NOT NULL AND e.ticket.id IN :ticketIds")
+    List<Long> findTicketIdsInIncidents(@Param("ticketIds") Collection<Long> ticketIds);
 
     /** E5-S4 reconciliation: the work items we believe are in sync. */
     @Query("SELECT DISTINCT e.workItemId FROM Escalation e WHERE e.syncStatus = :status AND e.workItemId IS NOT NULL")

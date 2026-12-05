@@ -1,5 +1,4 @@
 package com.supportdesk.common.exception;
-import com.supportdesk.auth.exception.AccountLockedException;
 import com.supportdesk.auth.exception.InvalidCredentialsException;
 import com.supportdesk.common.enums.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,13 +35,15 @@ public class GlobalExceptionHandler
 
 
     // 423 with retryAt / retryAfterSeconds (and Retry-After) so the login screen can show a countdown.
-    @ExceptionHandler(AccountLockedException.class)
-    public ResponseEntity<ApiError> handleAccountLocked(AccountLockedException ex, HttpServletRequest request) {
+    // Any refusal that clears at a known time (423 ACCOUNT_LOCKED, 429 SRE_UPDATE_TOO_SOON): retryAt /
+    // retryAfterSeconds + Retry-After.
+    @ExceptionHandler(RetryLaterException.class)
+    public ResponseEntity<ApiError> handleRetryLater(RetryLaterException ex, HttpServletRequest request) {
         return ResponseEntity
                 .status(ex.getStatus())
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
                 .body(ApiError.retryLater(ex.getCode(), ex.getMessage(), request.getRequestURI(),
-                        ex.getLockedUntil(), ex.getRetryAfterSeconds()));
+                        ex.getRetryAt(), ex.getRetryAfterSeconds()));
     }
 
 

@@ -1,5 +1,6 @@
 package com.supportdesk.ticket.controller;
 
+import com.supportdesk.TestUsernames;
 import com.supportdesk.auth.entity.User;
 import com.supportdesk.auth.enums.Role;
 import com.supportdesk.auth.repository.UserRepository;
@@ -131,7 +132,7 @@ class PrioritySuggestionIntegrationTest
 
     private String tokenFor(Role role)
     {
-        String username = "prio_" + role.name().toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("priority");
         String mobile = String.format("+2095%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User user = userRepository.save(new User(username, "$2a$10$unused", "Priority Test",
                 username + "@test.local", mobile, role));

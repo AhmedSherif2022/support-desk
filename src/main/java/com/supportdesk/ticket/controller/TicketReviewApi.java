@@ -31,8 +31,8 @@ public interface TicketReviewApi
     @Operation(summary = "Tickets waiting for review",
             description = "Tickets In Review, oldest first by creation time. availableSteps on each is "
                     + "REVIEWER_APPROVES and REVIEWER_REJECTS. Tickets reach In Review through the system step "
-                    + "SEND_TO_REVIEW, which comes with the Azure DevOps integration (not built yet), so this list "
-                    + "stays empty until then. Open to AGENT and REVIEWER.")
+                    + "SEND_TO_REVIEW when SRE resolves the work item in Azure DevOps (E5-S4). Open to AGENT and "
+                    + "REVIEWER.")
     @ApiResponse(responseCode = "200", description = "Tickets In Review")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: no token, or it expired",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -56,10 +56,13 @@ public interface TicketReviewApi
 
     @PostMapping("/{number}/steps")
     @Operation(summary = "Approve or reject the SRE fix",
-            description = "REVIEWER_APPROVES moves the ticket from In Review to Resolved. REVIEWER_REJECTS needs a "
-                    + "reason and moves it to Reopened, from where the system step FIX_FAILED sends it back to SRE "
-                    + "(Azure DevOps integration, not built yet). Open to AGENT and REVIEWER. "
-                    + "A step taken is audited as TICKET_STATUS_CHANGED with the step and the reason, if one was given. A step "
+            description = "The agent's \"Call and confirm\" (E5-S7), also the Reviewer's check. REVIEWER_APPROVES "
+                    + "(the fix works) moves the ticket from In Review to Resolved and stops the SLA; audited "
+                    + "FIX_CONFIRMED. REVIEWER_REJECTS (still not working) needs a reason and moves it to Reopened; "
+                    + "audited FIX_REJECTED. When the ticket has an SRE work item, the reason, without customer data, "
+                    + "goes to it as a reopen comment, and the ticket waits Reopened until SRE reopens the work item "
+                    + "in Azure, which moves it back to With SRE (system step FIX_FAILED). Open to AGENT and REVIEWER. "
+                    + "A step taken is also audited as TICKET_STATUS_CHANGED with the step and the reason, if one was given. A step "
                     + "that does not start from the ticket's status is refused with INVALID_STATUS_TRANSITION and "
                     + "audited as TICKET_TRANSITION_REJECTED; other refusals are not audited.")
     @ApiResponse(responseCode = "200", description = "Updated ticket")

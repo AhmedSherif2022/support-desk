@@ -1,6 +1,7 @@
 package com.supportdesk.guide.controller;
 
 import com.jayway.jsonpath.JsonPath;
+import com.supportdesk.TestUsernames;
 import com.supportdesk.auth.entity.User;
 import com.supportdesk.auth.enums.Role;
 import com.supportdesk.auth.repository.UserRepository;
@@ -25,7 +26,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Arrays;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,7 +62,7 @@ class GuideVersionPinningIntegrationTest
     @BeforeEach
     void newVerifiedAgent() throws Exception
     {
-        String username = "e4s4_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("pinning");
         String mobile = String.format("+2098%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User agent = userRepository.save(new User(username, "$2a$10$unused", "Pinning Test",
                 username + "@test.local", mobile, Role.AGENT));

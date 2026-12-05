@@ -59,9 +59,12 @@ The full reference, with every field and error code, is Swagger UI at `/swagger-
 |---|---|---|
 | `GET /api/tickets/categories` | Agent | The create form's categories: code, name, parent, `defaultPriority`, `referenceRequired` and `referenceHint`. Start the priority from `defaultPriority` (E3-S1). |
 | `POST /api/tickets/{number}/steps` | Agent | Moves a ticket by one named step (`PICK_UP_TICKET`, `REQUEST_DETAILS`, `DETAILS_RECEIVED`, `APPLY_FIX`, `ARCHIVE`). Replaces `PATCH /api/tickets/{number}/status`. The ticket's `availableSteps` lists the steps open now (E3-S2). |
-| `GET /api/review/tickets` | Agent, Reviewer | Tickets In Review, oldest first. It stays empty until Azure DevOps (E5) sends fixes to review. |
+| `GET /api/review/tickets` | Agent, Reviewer | Tickets In Review, oldest first. A ticket arrives when SRE resolves its work item in Azure DevOps (E5-S4). |
 | `GET /api/review/tickets/{number}` | Agent, Reviewer | One ticket to read before deciding. A Reviewer gets it without the customer's CIF and name. |
-| `POST /api/review/tickets/{number}/steps` | Agent, Reviewer | `REVIEWER_APPROVES` resolves the ticket; `REVIEWER_REJECTS` needs a reason and reopens it. |
+| `POST /api/review/tickets/{number}/steps` | Agent, Reviewer | `REVIEWER_APPROVES` resolves the ticket (audited `FIX_CONFIRMED`); `REVIEWER_REJECTS` needs a reason (audited `FIX_REJECTED`). With a work item, the reason goes to Azure as a reopen comment, without customer data. The ticket waits Reopened (Wait for SRE) until SRE reopens the work item in Azure, which moves it back to With SRE (E5-S7). |
+| `GET /api/tickets/{number}/escalation/preview` | Agent | For the escalation dialog: `joinsIncident`, the incident and its work item number, and the sentence to show (E5-S2). |
+| `GET /api/tickets/{number}/sre-panel` | Agent | The read-only SRE panel: work item number (no link), sync state and revision, incident, SRE state, owner, latest public update, escalation reason, RCA, and whether Ask SRE for update and Call and confirm apply. 404 before the escalation (E5-S5). |
+| `POST /api/tickets/{number}/sre-update-requests` | Agent | Ask SRE for update, with an optional `note`. Posts a comment to the work item, audits `SRE_UPDATE_REQUESTED` (on the timeline) and returns the panel. 422 unless With SRE and outside an incident; 429 with `retryAt` and `Retry-After` within an hour of the last ask (E5-S6). |
 | `GET /api/guide-runs?ticket={number}` | Agent | The ticket's Work tab: every guide run on it, newest first, with version, path, status, outcome and times (E3-S5). |
 | `POST /api/guide-runs/{id}/flags` | Agent | Flags a wrong or unclear step of a completed or abandoned run (a step it answered, or where an abandoned run stopped), with a comment. The report starts `OPEN` and keeps the pinned version. 409 `GUIDE_RUN_STILL_ACTIVE` while the run is open, 409 `GUIDE_STEP_ALREADY_FLAGGED` when the same agent already flagged that step of that run, 422 `GUIDE_STEP_NOT_TAKEN` for any other step; audited as `GUIDE_STEP_FLAGGED` without the comment (E4-S5). |
 | `GET /api/admin/guide-feedback` | Guide Admin | The Agent feedback queue: every flagged step, newest first, paged, with the guide, version, question, agent, comment and status. `?status=OPEN` lists the open ones; its `totalItems` is the open count for the nav (E4-S5, E8-S3). |
@@ -75,7 +78,7 @@ Other changes:
 - **The Home "My tickets" badge** is `totalItems` of `GET /api/tickets?view=OPEN`.
 - **`suggestedGuide` on the diagnosis** (`GET /api/customers/{cif}/diagnosis`): the live guide for the top failure's error code, for "Run guide". A run needs a ticket: create it with `errorCode` set to `topFailure.errorCode` and a platform the customer failed on, then start the guide on it (E2-S4).
 - **Guide run status `ABANDONED`**: a run ended by a new start without its outcome applied. `COMPLETED` now always means the outcome was applied.
-- **Work tab recent failures** come from `GET /api/customers/{cif}/activity?service=<the category's parent code>`, which needs a verified caller. The SRE panel (E5) and same-incident tickets (E6) are not built yet.
+- **Work tab recent failures** come from `GET /api/customers/{cif}/activity?service=<the category's parent code>`, which needs a verified caller. The SRE panel is `GET /api/tickets/{number}/sre-panel` (E5); same-incident tickets come from `GET /api/incidents/{id}/tickets` (E6), with the id from the panel's `incidentId`.
 
 ### All endpoints
 
@@ -86,6 +89,7 @@ Other changes:
 | Customers (E2) | `GET /api/customers/search` · `POST /api/customers/{cif}/verify` · `POST /api/customers/{cif}/verification-failed` · `GET /api/customers/{cif}/verification` · `POST /api/customers/{cif}/end-call` · `GET /api/customers/{cif}` · `POST /api/customers/{cif}/reveal` · `GET /api/customers/{cif}/diagnosis` · `GET /api/customers/{cif}/activity` · `GET /api/customers/{cif}/tickets` |
 | Tickets (E3) | `GET /api/tickets/categories` · `POST /api/tickets/precheck` · `POST /api/tickets` · `GET /api/tickets` · `GET /api/tickets/queue` (`chip`, and `sort` = `SLA` or `PRIORITY`) · `GET /api/tickets/{number}` · `POST /api/tickets/{number}/steps` · `GET` and `POST /api/tickets/{number}/contacts` · `GET /api/tickets/{number}/timeline` · `GET /api/tickets/{number}/audit` |
 | Ticket review | `GET /api/review/tickets` · `GET /api/review/tickets/{number}` · `POST /api/review/tickets/{number}/steps` (Agent, Reviewer) |
+| Escalation to SRE (E5) | `POST` and `GET /api/tickets/{number}/escalation` · `GET /api/tickets/{number}/escalation/preview` · `GET /api/tickets/{number}/sre-panel` · `POST /api/tickets/{number}/sre-update-requests` (Agent) · `POST /api/integrations/azure/webhook` (Azure) · `GET /api/admin/azure/outbox` (Admin) |
 | Guide feedback (E4, E8) | `GET /api/admin/guide-feedback` · `POST /api/admin/guide-feedback/{id}/done` (Guide Admin) |
 | Incidents (E6) | `GET /api/incidents` · `GET /api/incidents/{id}` · `GET /api/incidents/{id}/tickets` (Agent) |
 | Service health | `GET /api/service-health` (Agent) · `GET` and `PUT /api/admin/service-health-settings` (Guide Admin) |
@@ -254,7 +258,7 @@ As an Agent, I want one queue ordered by risk, so that I work top-down.
 
 As an Agent, I want the ticket to tell me the next step, so that nothing stalls.
 
-- Given the ticket status, then the pinned bar shows exactly one next step: Start guide, Pick up ticket, Escalate, Resume, Wait for SRE, Ask SRE for update, Wait for review, Confirm fix, or Archive.
+- Given the ticket status, then the pinned bar shows exactly one next step: Start guide, Pick up ticket, Escalate, Resume, Wait for SRE, Ask SRE for update, Wait for review, Call and confirm, or Archive.
 - Given the Work tab, then guide runs, the read-only SRE panel, a note box, details, same-incident tickets and recent failures are shown.
 - Given Timeline, Customer contact and Audit tabs, then each shows its history newest first with counts in the tab label.
 

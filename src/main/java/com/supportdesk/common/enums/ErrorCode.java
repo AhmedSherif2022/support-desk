@@ -48,6 +48,8 @@ public enum ErrorCode
     // escalation to SRE (E5)
     ALREADY_ESCALATED(HttpStatus.CONFLICT, "This ticket is already escalated to SRE."),
     ESCALATION_NOT_FOUND(HttpStatus.NOT_FOUND, "This ticket has not been escalated to SRE."),
+    SRE_UPDATE_NOT_ALLOWED(HttpStatus.UNPROCESSABLE_ENTITY, "Ask SRE for an update only while the ticket is With SRE and not part of an incident."),
+    SRE_UPDATE_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "SRE was asked for an update less than an hour ago."),
 
     // guides
     GUIDE_NOT_FOUND(HttpStatus.NOT_FOUND, "This guide does not exist or has no live version."),

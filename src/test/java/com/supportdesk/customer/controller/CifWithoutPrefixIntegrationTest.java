@@ -1,5 +1,6 @@
 package com.supportdesk.customer.controller;
 
+import com.supportdesk.TestUsernames;
 import com.supportdesk.auth.entity.User;
 import com.supportdesk.auth.enums.Role;
 import com.supportdesk.auth.repository.UserRepository;
@@ -14,7 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.hamcrest.Matchers.everyItem;
@@ -117,7 +117,7 @@ class CifWithoutPrefixIntegrationTest
 
     private String tokenFor(Role role)
     {
-        String username = "cif_" + role.name().toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("cif");
         String mobile = String.format("+2096%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User user = userRepository.save(new User(username, "$2a$10$unused", "CIF Test",
                 username + "@test.local", mobile, role));

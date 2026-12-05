@@ -1,5 +1,6 @@
 package com.supportdesk.ticket.controller;
 
+import com.supportdesk.TestUsernames;
 import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.entity.AuditLog;
 import com.supportdesk.audit.repository.AuditLogRepository;
@@ -154,7 +155,7 @@ class CategoryAdminIntegrationTest
 
     private String tokenFor(Role role)
     {
-        String username = "cat_" + role.name().toLowerCase() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        String username = TestUsernames.unique("category");
         String mobile = String.format("+2097%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         User user = userRepository.save(new User(username, "$2a$10$unused", "Category Test",
                 username + "@test.local", mobile, role));

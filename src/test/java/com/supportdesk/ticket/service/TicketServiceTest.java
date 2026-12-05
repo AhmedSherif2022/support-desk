@@ -72,7 +72,8 @@ class TicketServiceTest
             currentUserService, slaService, events, clock,
             mock(com.supportdesk.customer.repository.CustomerActivityRepository.class),
             mock(com.supportdesk.guide.service.GuideMatcher.class),
-            mock(com.supportdesk.guide.repository.GuideRunRepository.class));
+            mock(com.supportdesk.guide.repository.GuideRunRepository.class),
+            mock(com.supportdesk.azure.service.IncidentMembership.class));
 
     private final Customer sara = mock(Customer.class);
     private final User mona = mock(User.class);

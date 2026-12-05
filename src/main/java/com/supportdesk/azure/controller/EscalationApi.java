@@ -2,6 +2,7 @@ package com.supportdesk.azure.controller;
 
 import com.supportdesk.azure.dto.EscalationDtos.EscalateRequest;
 import com.supportdesk.azure.dto.EscalationDtos.EscalationDto;
+import com.supportdesk.azure.dto.EscalationDtos.EscalationPreviewDto;
 import com.supportdesk.common.exception.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -56,4 +57,18 @@ public interface EscalationApi
     @ApiResponse(responseCode = "404", description = "TICKET_NOT_FOUND or ESCALATION_NOT_FOUND",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     EscalationDto get(@Parameter(example = "2001") @PathVariable Long number);
+
+    @GetMapping("/preview")
+    @Operation(summary = "What escalating would do",
+            description = "For the escalation dialog, before the agent confirms: when an incident is open on the "
+                    + "ticket's service and error code, escalating joins that incident's work item instead of making "
+                    + "a new one. Says which incident and work item. Changes nothing.")
+    @ApiResponse(responseCode = "200", description = "What escalating would do")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: no token, or it expired",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: not an AGENT",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "TICKET_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    EscalationPreviewDto preview(@Parameter(example = "2001") @PathVariable Long number);
 }

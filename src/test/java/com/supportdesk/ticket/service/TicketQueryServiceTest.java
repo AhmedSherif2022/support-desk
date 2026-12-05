@@ -66,7 +66,8 @@ class TicketQueryServiceTest
         slaService = new SlaService(properties(), clock);
         GuideMatcher guides = mock(GuideMatcher.class);
         lenient().when(guides.loadAvailability()).thenReturn(ticket -> true);
-        query = new TicketQueryService(tickets, categoryRepository, currentUserService, slaService, guides);
+        query = new TicketQueryService(tickets, categoryRepository, currentUserService, slaService, guides,
+                mock(com.supportdesk.azure.service.IncidentMembership.class));
 
         sara = mock(Customer.class);
         lenient().when(sara.getCif()).thenReturn("CIF-100245");
@@ -135,7 +136,7 @@ class TicketQueryServiceTest
 
         assertThat(query.queue(QueueChip.IN_REVIEW, null).tickets()).singleElement()
                 .extracting(QueueTicketResponse::number, QueueTicketResponse::nextActionLabel)
-                .containsExactly("#2005", "Confirm fix");
+                .containsExactly("#2005", "Call and confirm");
         assertThat(query.queue(QueueChip.AUTO_CREATED, null).tickets()).singleElement()
                 .extracting(QueueTicketResponse::number, QueueTicketResponse::origin, QueueTicketResponse::errorCode)
                 .containsExactly("#2006", TicketOrigin.AUTO_CREATED, "ERR_AUTH_503");

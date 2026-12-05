@@ -31,7 +31,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class TicketWorkspaceService
 {
-    private static final Set<AuditAction> TIMELINE = Set.of(AuditAction.TICKET_CREATED, AuditAction.TICKET_STATUS_CHANGED);
+    private static final Set<AuditAction> TIMELINE = Set.of(AuditAction.TICKET_CREATED, AuditAction.TICKET_STATUS_CHANGED,
+            AuditAction.SRE_UPDATE_REQUESTED);                          // E5-S6: "the timeline records it"
 
     private final TicketService ticketService;
     private final TicketContactRepository contactRepository;
