@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 import org.hibernate.annotations.ColumnDefault;
@@ -22,6 +23,7 @@ import java.time.Instant;
 @NoArgsConstructor()
 public class User extends BaseEntity {
 
+    @Pattern(regexp = "^[a-z]+[._][a-z]+$", message = "Username must be two lowercase English names separated by '.' or '_'")
     @Column(nullable = false, unique = true, length = 100)
     private String username;
 

@@ -12,7 +12,8 @@ public record AuditLogResponse(
         @Schema(example = "512") Long id,
         @Schema(example = "2026-11-16T10:35:00Z") Instant time,
         @Schema(description = "Who did it; null for the system (for example SLA changes).", example = "1") Long userId,
-        @Schema(example = "mona") String username,
+        @Schema(description = "Who did it. \"system\" for the SLA rows (SLA_WARNING, SLA_BREACHED), which no person does.",
+                example = "mona.hassan") String username,
         @Schema(example = "AGENT") Role role,
         @Schema(example = "TICKET_STATUS_CHANGED") AuditAction action,
         @Schema(description = "What the record is about: TICKET (entityId is the ticket number), CUSTOMER "
@@ -30,7 +31,12 @@ public record AuditLogResponse(
 {
     public static AuditLogResponse from(AuditLog log)
     {
-        return new AuditLogResponse(log.getId(), log.getTimestamp(), log.getUserId(), log.getUsername(), log.getRole(),
+        String username = log.getUsername();
+        boolean slaRow = log.getAction() == AuditAction.SLA_WARNING || log.getAction() == AuditAction.SLA_BREACHED;
+        if (username == null && slaRow) {
+            username = "system";     // the SLA scheduler records these rows without a user
+        }
+        return new AuditLogResponse(log.getId(), log.getTimestamp(), log.getUserId(), username, log.getRole(),
                 log.getAction(), log.getEntity(), log.getEntityId(), log.getBeforeState(), log.getAfterState(),
                 log.getEndpoint(), log.getHttpMethod(), log.getIpAddress());
     }

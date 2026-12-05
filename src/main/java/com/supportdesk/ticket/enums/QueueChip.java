@@ -16,5 +16,15 @@ public enum QueueChip
     ALL,
     AT_RISK,
     IN_REVIEW,
-    AUTO_CREATED
+    AUTO_CREATED;
+
+    public boolean matches(SlaState slaState, TicketStatus status, TicketOrigin origin)
+    {
+        return switch (this) {
+            case ALL -> true;
+            case AT_RISK -> slaState == SlaState.AT_RISK || slaState == SlaState.BREACHED;
+            case IN_REVIEW -> status == TicketStatus.SRE_FIXED || status == TicketStatus.IN_REVIEW;
+            case AUTO_CREATED -> origin == TicketOrigin.AUTO_CREATED;
+        };
+    }
 }

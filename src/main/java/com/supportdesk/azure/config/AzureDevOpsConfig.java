@@ -29,6 +29,6 @@ public class AzureDevOpsConfig
             case REST -> new RestAzureDevOpsClient(props, restClientBuilder.getObject());
             case FAKE -> new FakeAzureDevOpsClient();
             case OFF -> new OffAzureDevOpsClient();
-        };
+        }; 
     }
 }

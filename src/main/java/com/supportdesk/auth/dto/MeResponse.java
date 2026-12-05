@@ -13,7 +13,7 @@ import java.util.List;
  */
 public record MeResponse(
         @Schema(example = "1") Long id,
-        @Schema(example = "mona") String username,
+        @Schema(example = "mona.hassan") String username,
         @Schema(example = "AGENT") Role role,
         @Schema(description = "Screens this role may open, in menu order. AGENT: HOME, CUSTOMER_SEARCH, MY_TICKETS, "
                 + "NOTIFICATIONS (a menu item with no API yet).",

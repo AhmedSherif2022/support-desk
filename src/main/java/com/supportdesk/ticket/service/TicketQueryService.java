@@ -1,6 +1,8 @@
 package com.supportdesk.ticket.service;
 
+import com.supportdesk.auth.service.CurrentUserService;
 import com.supportdesk.guide.service.GuideMatcher;
+import com.supportdesk.ticket.dto.OpenByCategoryResponse;
 import com.supportdesk.ticket.enums.NextAction;
 import com.supportdesk.ticket.enums.QueueChip;
 import com.supportdesk.ticket.enums.QueueSort;
@@ -11,6 +13,7 @@ import com.supportdesk.ticket.entity.Ticket;
 import com.supportdesk.ticket.enums.TicketOrigin;
 import com.supportdesk.ticket.enums.TicketPriority;
 import com.supportdesk.ticket.enums.TicketStatus;
+import com.supportdesk.ticket.repository.TicketCategoryRepository;
 import com.supportdesk.ticket.repository.TicketRepository;
 import com.supportdesk.ticket.dto.SlaSnapshot;
 import lombok.RequiredArgsConstructor;
@@ -35,8 +38,23 @@ public class TicketQueryService
     private static final List<TicketStatus> CLOSED_STATUSES = List.of(TicketStatus.RESOLVED, TicketStatus.CLOSED);
 
     private final TicketRepository tickets;
+    private final TicketCategoryRepository categoryRepository;
+    private final CurrentUserService currentUserService;
     private final SlaService slaService;
     private final GuideMatcher guideMatcher;
+
+    @Transactional(readOnly = true)
+    public OpenByCategoryResponse openByCategory()
+    {
+        Long agentId = currentUserService.getCurrentUserId();
+        List<OpenByCategoryResponse.CategoryCount> categories = categoryRepository
+                .countOpenByParentCategoryForAgent(agentId, CLOSED_STATUSES)
+                .stream()
+                .map(row -> new OpenByCategoryResponse.CategoryCount(row.getCode(), row.getName(), row.getOpenCount()))
+                .toList();
+        long totalOpen = categories.stream().mapToLong(OpenByCategoryResponse.CategoryCount::openCount).sum();
+        return new OpenByCategoryResponse(categories, totalOpen);
+    }
 
     @Transactional(readOnly = true)
     public QueueResponse queue(QueueChip chip, QueueSort sort)
@@ -88,12 +106,7 @@ public class TicketQueryService
 
     private static boolean matches(QueueChip chip, QueueTicketResponse ticket)
     {
-        return switch (chip) {
-            case ALL -> true;
-            case AT_RISK -> ticket.slaState() == SlaState.AT_RISK || ticket.slaState() == SlaState.BREACHED;
-            case IN_REVIEW -> ticket.status() == TicketStatus.SRE_FIXED || ticket.status() == TicketStatus.IN_REVIEW;
-            case AUTO_CREATED -> ticket.origin() == TicketOrigin.AUTO_CREATED;
-        };
+        return chip.matches(ticket.slaState(), ticket.status(), ticket.origin());
     }
 
     private static Map<String, Long> counts(List<QueueTicketResponse> open)
@@ -122,10 +135,11 @@ public class TicketQueryService
      */
     static Comparator<QueueTicketResponse> riskOrder()
     {
-        return Comparator.comparingInt(TicketQueryService::band)
-                .thenComparing(Comparator.comparingInt(QueueTicketResponse::percentUsed).reversed())
-                .thenComparingLong(QueueTicketResponse::remainingSeconds)
-                .thenComparing(QueueTicketResponse::id, Comparator.nullsLast(Long::compareTo));
+        return QueueSort.riskOrder(
+                QueueTicketResponse::paused,
+                QueueTicketResponse::percentUsed,
+                QueueTicketResponse::remainingSeconds,
+                QueueTicketResponse::id);
     }
 
     /**
@@ -134,14 +148,11 @@ public class TicketQueryService
      */
     static Comparator<QueueTicketResponse> priorityOrder()
     {
-        return Comparator.comparingInt(TicketQueryService::band)
-                .thenComparing(QueueTicketResponse::priority,
-                        Comparator.nullsLast(Comparator.<TicketPriority>naturalOrder().reversed()))
-                .thenComparing(riskOrder());
-    }
-
-    private static int band(QueueTicketResponse ticket)
-    {
-        return ticket.paused() ? 1 : 0;
+        return QueueSort.priorityOrder(
+                QueueTicketResponse::paused,
+                QueueTicketResponse::priority,
+                QueueTicketResponse::percentUsed,
+                QueueTicketResponse::remainingSeconds,
+                QueueTicketResponse::id);
     }
 }

@@ -1,6 +1,7 @@
 package com.supportdesk.ticket.controller;
 
-import com.supportdesk.common.dto.PageResponse;
+import com.supportdesk.ticket.dto.OpenByCategoryResponse;
+import com.supportdesk.ticket.dto.TicketListPageResponse;
 import com.supportdesk.ticket.enums.QueueChip;
 import com.supportdesk.ticket.enums.QueueSort;
 import com.supportdesk.ticket.enums.TicketListView;
@@ -51,6 +52,12 @@ public class TicketController implements TicketApi
     }
 
     @Override
+    public OpenByCategoryResponse openByCategory()
+    {
+        return ticketQueryService.openByCategory();
+    }
+
+    @Override
     public PrecheckDto precheck(PrecheckRequest request)
     {
         return ticketService.precheck(request);
@@ -63,9 +70,9 @@ public class TicketController implements TicketApi
     }
 
     @Override
-    public PageResponse<TicketListRow> list(TicketListView view, String q, Pageable pageable)
+    public TicketListPageResponse list(TicketListView view, QueueChip chip, String q, Pageable pageable)
     {
-        return ticketListService.list(view, q, pageable);
+        return ticketListService.list(view, chip, q, pageable);
     }
 
     @Override

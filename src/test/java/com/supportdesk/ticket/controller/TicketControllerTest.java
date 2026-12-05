@@ -7,6 +7,11 @@ import com.supportdesk.auth.security.AuthenticatedUser;
 import com.supportdesk.auth.security.SecurityErrorWriter;
 import com.supportdesk.auth.service.JwtService;
 import com.supportdesk.common.config.ClockConfig;
+import com.supportdesk.ticket.dto.OpenByCategoryResponse;
+import com.supportdesk.ticket.dto.TicketListPageResponse;
+import com.supportdesk.ticket.dto.TicketWorkspaceDtos.TicketListRow;
+import com.supportdesk.ticket.enums.TicketListView;
+import com.supportdesk.ticket.enums.TicketOrigin;
 import com.supportdesk.ticket.enums.QueueChip;
 import com.supportdesk.ticket.enums.QueueSort;
 import com.supportdesk.ticket.dto.QueueResponse;
@@ -32,6 +37,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -167,6 +173,48 @@ class TicketControllerTest
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
+    @Test
+    void openByCategoryReturnsAgentCountsAndTotal() throws Exception
+    {
+        OpenByCategoryResponse sample = new OpenByCategoryResponse(
+                List.of(
+                        new OpenByCategoryResponse.CategoryCount("AUTHENTICATION", "Authentication", 3L),
+                        new OpenByCategoryResponse.CategoryCount("OTP", "OTP", 0L)
+                ),
+                3L
+        );
+        when(ticketQueryService.openByCategory()).thenReturn(sample);
+
+        mockMvc.perform(get("/api/tickets/open-by-category").with(loggedInAs(Role.AGENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalOpen").value(3))
+                .andExpect(jsonPath("$.categories[0].code").value("AUTHENTICATION"))
+                .andExpect(jsonPath("$.categories[0].name").value("Authentication"))
+                .andExpect(jsonPath("$.categories[0].openCount").value(3))
+                .andExpect(jsonPath("$.categories[1].code").value("OTP"))
+                .andExpect(jsonPath("$.categories[1].name").value("OTP"))
+                .andExpect(jsonPath("$.categories[1].openCount").value(0));
+
+        verify(ticketQueryService).openByCategory();
+    }
+
+    @Test
+    void openByCategoryRequiresAuthentication() throws Exception
+    {
+        mockMvc.perform(get("/api/tickets/open-by-category"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"GUIDE_ADMIN", "REVIEWER"})
+    void nonAgentRolesAreForbiddenFromOpenByCategory(Role role) throws Exception
+    {
+        mockMvc.perform(get("/api/tickets/open-by-category").with(loggedInAs(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
     @ParameterizedTest
     @EnumSource(value = Role.class, names = {"GUIDE_ADMIN", "REVIEWER"})
     void nonAgentRolesAreForbiddenFromQueue(Role role) throws Exception
@@ -174,6 +222,54 @@ class TicketControllerTest
         mockMvc.perform(get("/api/tickets/queue").with(loggedInAs(role)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void agentCanListTicketsWithViewChipAndQuery() throws Exception
+    {
+        TicketListPageResponse sample = new TicketListPageResponse(
+                List.of(new TicketListRow("#2001", "Payment issue", "CIF-100245", "Sara Mahmoud",
+                        TicketStatus.TROUBLESHOOTING, TicketPriority.HIGH, TicketOrigin.MANUAL, SlaState.AT_RISK, Instant.now())),
+                0, 8, 1L, 1, true, true,
+                Map.of("ALL", 1L, "AT_RISK", 1L, "IN_REVIEW", 0L, "AUTO_CREATED", 0L));
+
+        when(ticketListService.list(org.mockito.ArgumentMatchers.eq(TicketListView.OPEN),
+                org.mockito.ArgumentMatchers.eq(QueueChip.AT_RISK),
+                org.mockito.ArgumentMatchers.eq("CIF-100245"),
+                any(org.springframework.data.domain.Pageable.class))).thenReturn(sample);
+
+        mockMvc.perform(get("/api/tickets")
+                        .param("view", "OPEN")
+                        .param("chip", "AT_RISK")
+                        .param("q", "CIF-100245")
+                        .with(loggedInAs(Role.AGENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(8))
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(true))
+                .andExpect(jsonPath("$.items[0].number").value("#2001"))
+                .andExpect(jsonPath("$.chipCounts.ALL").value(1))
+                .andExpect(jsonPath("$.chipCounts.AT_RISK").value(1))
+                .andExpect(jsonPath("$.chipCounts.IN_REVIEW").value(0));
+    }
+
+    @Test
+    void unknownChipOnListReturns400RequestError() throws Exception
+    {
+        mockMvc.perform(get("/api/tickets").param("chip", "UNKNOWN").with(loggedInAs(Role.AGENT)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUEST_ERROR"));
+    }
+
+    @Test
+    void unknownViewOnListReturns400RequestError() throws Exception
+    {
+        mockMvc.perform(get("/api/tickets").param("view", "BOGUS").with(loggedInAs(Role.AGENT)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUEST_ERROR"));
     }
 
     private static RequestPostProcessor loggedInAs(Role role)

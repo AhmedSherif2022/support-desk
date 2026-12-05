@@ -137,7 +137,7 @@ public final class GuideDtos
             @Schema(example = "app-version") String stepKey,
             @Schema(description = "The question as it reads on that version.", example = "Is the app on version 5.2 or later?")
             String question,
-            @Schema(description = "Username of the agent who flagged it.", example = "mona") String agentUsername,
+            @Schema(description = "Username of the agent who flagged it.", example = "mona.hassan") String agentUsername,
             @Schema(description = "Full name of the agent who flagged it.", example = "Mona Hassan") String agentName,
             @Schema(example = "This step is unclear") String comment,
             @Schema(example = "OPEN") GuideFeedbackStatus status,

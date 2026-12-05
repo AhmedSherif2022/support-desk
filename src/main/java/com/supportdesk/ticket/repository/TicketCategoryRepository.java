@@ -1,9 +1,13 @@
 package com.supportdesk.ticket.repository;
 
 import com.supportdesk.ticket.entity.TicketCategory;
+import com.supportdesk.ticket.enums.TicketStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,4 +32,26 @@ public interface TicketCategoryRepository extends JpaRepository<TicketCategory, 
     List<TicketCategory> findByParentIsNotNullOrderByNameAsc();
 
     boolean existsByCodeIgnoreCase(String code);
+
+    @Query("SELECT p.code AS code, p.name AS name, COUNT(DISTINCT t.id) AS openCount "
+            + "FROM TicketCategory p "
+            + "LEFT JOIN TicketCategory sub ON sub.parent = p "
+            + "LEFT JOIN Ticket t ON (t.category = sub OR t.category = p) "
+            + "  AND t.assignedAgent.id = :agentId "
+            + "  AND t.status NOT IN :closedStatuses "
+            + "WHERE p.parent IS NULL "
+            + "GROUP BY p.id, p.code, p.name "
+            + "ORDER BY p.name ASC")
+    List<CategoryOpenCountProjection> countOpenByParentCategoryForAgent(
+            @Param("agentId") Long agentId,
+            @Param("closedStatuses") Collection<TicketStatus> closedStatuses);
+
+    interface CategoryOpenCountProjection
+    {
+        String getCode();
+
+        String getName();
+
+        long getOpenCount();
+    }
 }

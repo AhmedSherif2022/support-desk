@@ -1,7 +1,8 @@
 package com.supportdesk.ticket.controller;
 
-import com.supportdesk.common.dto.PageResponse;
 import com.supportdesk.common.exception.ApiError;
+import com.supportdesk.ticket.dto.OpenByCategoryResponse;
+import com.supportdesk.ticket.dto.TicketListPageResponse;
 import com.supportdesk.ticket.enums.TicketListView;
 import com.supportdesk.ticket.dto.TicketWorkspaceDtos.ContactDto;
 import com.supportdesk.ticket.dto.TicketWorkspaceDtos.ContactRequest;
@@ -80,6 +81,16 @@ public interface TicketApi
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: not an AGENT",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     List<CategoryDto> categories();
+
+    @GetMapping("/open-by-category")
+    @Operation(summary = "Open tickets by category",
+            description = "Returns the number of open tickets assigned to the authenticated agent, grouped by top-level category.")
+    @ApiResponse(responseCode = "200", description = "Open ticket counts per parent category and total")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: no token, or it expired",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: this role cannot view tickets",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    OpenByCategoryResponse openByCategory();
 
     @PostMapping("/precheck")
     @Operation(summary = "Precheck before creating a ticket",
@@ -182,29 +193,32 @@ public interface TicketApi
 
     @GetMapping
     @Operation(summary = "My ticket list",
-            description = "The tickets assigned to the current agent, newest first. Filter by view and search by ticket "
-                    + "number (#2001 or 2001; send # as %23) or CIF. The Home \"My tickets\" badge is totalItems of "
-                    + "GET /api/tickets?view=OPEN.")
+            description = "The tickets assigned to the current agent, SLA order by default. Filter by view, chip, "
+                    + "and search by ticket number (#2001 or 2001; send # as %23) or CIF. The Home \"My tickets\" "
+                    + "badge is totalItems of GET /api/tickets?view=OPEN.")
     @Parameter(name = "page", in = ParameterIn.QUERY, description = "Page, counting from 0. Default 0.",
             schema = @Schema(types = {"integer"}, minimum = "0"))
     @Parameter(name = "size", in = ParameterIn.QUERY, description = "Rows per page, 1 to 100; larger values are cut to 100. Default 8.",
             schema = @Schema(types = {"integer"}, minimum = "1", maximum = "100"))
-    @Parameter(name = "sort", in = ParameterIn.QUERY, description = "field,direction with field one of createdAt, "
-            + "ticketNumber, priority, status or slaDueAt and direction asc or desc, for example createdAt,desc "
-            + "(the default) or ticketNumber,asc. Any other field is 400 REQUEST_ERROR.",
+    @Parameter(name = "sort", in = ParameterIn.QUERY, description = "field,direction with field one of SLA (the default), "
+            + "PRIORITY, createdAt, ticketNumber, status or slaDueAt and direction asc or desc, for example SLA "
+            + "(the default), PRIORITY, createdAt,desc or ticketNumber,asc. Any other field is 400 REQUEST_ERROR.",
             schema = @Schema(types = {"string"}))
     @ApiResponse(responseCode = "200", description = "One page of tickets")
-    @ApiResponse(responseCode = "400", description = "REQUEST_ERROR: view is not ALL, OPEN or RESOLVED_CLOSED, page or "
-            + "size is not a number, or sort names a field not in the sort list",
+    @ApiResponse(responseCode = "400", description = "REQUEST_ERROR: view is not ALL, OPEN or RESOLVED_CLOSED, chip is "
+            + "not ALL, AT_RISK, IN_REVIEW or AUTO_CREATED, page or size is not a number, or sort names a field not in "
+            + "the sort list",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: this role cannot open tickets",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
-    PageResponse<TicketListRow> list(
+    TicketListPageResponse list(
             @Parameter(description = "ALL (default), OPEN or RESOLVED_CLOSED.") @RequestParam(required = false) TicketListView view,
+            @Parameter(description = "ALL (default), AT_RISK (at risk or breached), IN_REVIEW (SRE_FIXED or IN_REVIEW) or AUTO_CREATED. Unknown value is 400 REQUEST_ERROR.", example = "ALL")
+            @RequestParam(required = false) QueueChip chip,
             @Parameter(description = "Ticket number (#2001 or 2001) or customer CIF.", example = "CIF-100245")
             @RequestParam(required = false) String q,
-            @Parameter(hidden = true) @PageableDefault(size = 8, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable);
+            @Parameter(hidden = true) @PageableDefault(size = 8) Pageable pageable);
 
     @PostMapping("/{number}/contacts")
     @ResponseStatus(HttpStatus.CREATED)
