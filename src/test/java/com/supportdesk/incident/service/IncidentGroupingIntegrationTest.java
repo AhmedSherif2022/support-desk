@@ -166,10 +166,13 @@ class IncidentGroupingIntegrationTest
         assertThat(same.getId()).isEqualTo(incident.getId());
         assertThat(incidentTicketRepository.countByIncidentId(same.getId())).isEqualTo(10);
         assertThat(same.getAffectedCustomerCount()).isEqualTo(10);
+        // each ticket of the second wave joined the OPEN incident the moment it was created: one record per ticket
         assertThat(auditLogRepository.findByEntityAndEntityIdOrderByCreatedAtDescIdDesc(
                 IncidentGroupingService.ENTITY, String.valueOf(same.getId())))
                 .extracting(AuditLog::getAction)
-                .containsExactly(AuditAction.INCIDENT_TICKETS_LINKED, AuditAction.INCIDENT_CREATED);   // newest first
+                .containsExactly(AuditAction.INCIDENT_TICKETS_LINKED, AuditAction.INCIDENT_TICKETS_LINKED,
+                        AuditAction.INCIDENT_TICKETS_LINKED, AuditAction.INCIDENT_TICKETS_LINKED,
+                        AuditAction.INCIDENT_TICKETS_LINKED, AuditAction.INCIDENT_CREATED);   // newest first
     }
 
     @Test

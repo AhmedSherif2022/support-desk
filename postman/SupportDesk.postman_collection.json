@@ -2866,6 +2866,99 @@
           }
         },
         {
+          "name": "Agent opens an incident by hand",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 201 the first time; 409 on a re-run while the incident from the last run is still OPEN",
+                  "pm.test('201 Created (or 409 when already open)', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "const i = pm.response.json();",
+                  "if (pm.response.code === 201) {",
+                  "    pm.test('A MANUAL incident: code and service come from the category', () => {",
+                  "        pm.expect(i.source).to.eql('MANUAL');",
+                  "        pm.expect(i.status).to.eql('OPEN');",
+                  "        pm.expect(i.errorCode).to.be.a('string');",
+                  "        pm.expect(i.service).to.be.a('string');",
+                  "        pm.expect(i.createdBy).to.be.a('string');",
+                  "    });",
+                  "    pm.collectionVariables.set('manualIncidentId', i.id);",
+                  "} else {",
+                  "    pm.collectionVariables.set('manualIncidentId', i.message.match(/Incident (\\d+)/)[1]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"App crashing for branch customers\",\n  \"description\": \"Several branches report the app crashing since 10:00.\",\n  \"categoryCode\": \"APP_CRASHING\",\n  \"platform\": \"BRANCH\"\n}"
+            },
+            "url": "{{baseUrl}}/api/incidents",
+            "description": "Opens an incident before the monitor job groups it. Give categoryCode (recommended): the error code and service come from it, so new tickets in that category join at once. Or give a known errorCode. ticketNumbers is optional; add tickets later with POST /api/incidents/{id}/tickets."
+          }
+        },
+        {
+          "name": "A second open incident for the same code and platform",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INCIDENT_ALREADY_OPEN', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('INCIDENT_ALREADY_OPEN');",
+                  "    pm.expect(pm.response.json().message).to.include('Incident ' + pm.collectionVariables.get('manualIncidentId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Same outage again\",\n  \"categoryCode\": \"APP_CRASHING\",\n  \"platform\": \"BRANCH\"\n}"
+            },
+            "url": "{{baseUrl}}/api/incidents",
+            "description": "Only one OPEN incident per error code and platform: add tickets to the open one instead."
+          }
+        },
+        {
+          "name": "Add an unknown ticket to the manual incident",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 TICKET_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('TICKET_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticketNumbers\": [987654321]\n}"
+            },
+            "url": "{{baseUrl}}/api/incidents/{{manualIncidentId}}/tickets",
+            "description": "Body: ticketNumbers (1 to 100). Each ticket must be open and not in another incident; it becomes CRITICAL."
+          }
+        },
+        {
           "name": "Admin reads the incident's audit trail",
           "event": [
             {

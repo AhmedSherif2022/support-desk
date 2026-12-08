@@ -2,10 +2,13 @@ package com.supportdesk.incident.controller;
 import com.supportdesk.common.dto.PageResponse;
 import com.supportdesk.common.enums.ErrorCode;
 import com.supportdesk.common.exception.BusinessRuleException;
+import com.supportdesk.incident.dto.IncidentDtos.CreateIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentDto;
+import com.supportdesk.incident.dto.IncidentDtos.LinkTicketsRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
 import com.supportdesk.incident.enums.IncidentStatus;
 import com.supportdesk.incident.service.IncidentService;
+import com.supportdesk.incident.service.ManualIncidentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +23,19 @@ import java.util.Locale;
 public class IncidentController implements IncidentApi
 {
     private final IncidentService incidentService;
+    private final ManualIncidentService manualIncidentService;
+
+    @Override
+    public IncidentDto create(CreateIncidentRequest request)
+    {
+        return manualIncidentService.create(request);
+    }
+
+    @Override
+    public List<IncidentTicketDto> linkTickets(Long id, LinkTicketsRequest request)
+    {
+        return manualIncidentService.linkTickets(id, request.ticketNumbers());
+    }
 
     @Override
     public PageResponse<IncidentDto> list(String status, Pageable pageable)

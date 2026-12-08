@@ -12,6 +12,7 @@ import com.supportdesk.monitor.entity.DetectedErrorEvent;
 import com.supportdesk.monitor.enums.EventOutcome;
 import com.supportdesk.monitor.repository.DetectedErrorEventRepository;
 import com.supportdesk.ticket.entity.Ticket;
+import com.supportdesk.ticket.repository.TicketRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -44,6 +45,7 @@ class IncidentGroupingServiceTest
     private static final Instant NOW = Instant.parse("2026-11-22T10:30:00Z");
 
     private final DetectedErrorEventRepository eventRepository = mock(DetectedErrorEventRepository.class);
+    private final TicketRepository ticketRepository = mock(TicketRepository.class);
     private final IncidentRepository incidentRepository = mock(IncidentRepository.class);
     private final IncidentTicketRepository incidentTicketRepository = mock(IncidentTicketRepository.class);
     private final IncidentSettingsService settings = mock(IncidentSettingsService.class);
@@ -57,7 +59,8 @@ class IncidentGroupingServiceTest
     @BeforeEach
     void setUp()
     {
-        service = new IncidentGroupingService(eventRepository, incidentRepository, incidentTicketRepository, settings,
+        service = new IncidentGroupingService(eventRepository, ticketRepository, incidentRepository,
+                incidentTicketRepository, settings,
                 auditService, jdbc, Clock.fixed(NOW, ZoneOffset.UTC));
         when(settings.minAffectedCustomers()).thenReturn(5);
         when(settings.groupingWindow()).thenReturn(Duration.ofMinutes(15));
@@ -282,18 +285,20 @@ class IncidentGroupingServiceTest
     }
 
     @Test
-    void anErrorLongAfterAnOpenIncidentsLastErrorDoesNotJoinIt()
+    void anErrorLongAfterAnOpenIncidentsLastErrorStillJoinsIt()
     {
+        // An OPEN incident means the outage is still on: a lone error 55 minutes after its last one joins it.
         Incident open = new Incident("ERR_AUTH_503", Platform.MOBILE, "AUTH", NOW.minusSeconds(90 * 60), NOW.minusSeconds(60 * 60));
         when(incidentRepository.findByErrorCodeAndPlatformAndStatus("ERR_AUTH_503", Platform.MOBILE, IncidentStatus.OPEN))
                 .thenReturn(Optional.of(open));
         Ticket late = event(6, "ERR_AUTH_503", Platform.MOBILE, 5);    // 55 minutes after the incident's last error
 
-        assertThat(service.groupRecentFailures()).isZero();
+        assertThat(service.groupRecentFailures()).isEqualTo(1);
 
-        verify(late, never()).raisePriorityToCritical();
-        verify(incidentTicketRepository, never()).save(any());
+        verify(late).raisePriorityToCritical();
+        verify(incidentTicketRepository).save(any());
         verify(incidentRepository, never()).save(any());                // a second OPEN incident is never opened
+        assertThat(open.getLastOccurredAt()).isEqualTo(NOW.minusSeconds(5 * 60));
     }
 
     @Test

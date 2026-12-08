@@ -63,7 +63,10 @@ public class MonitorJobRun
         switch (outcome) {
             case CREATED -> created++;
             case DUPLICATE -> duplicates++;
-            case GROUPED -> grouped++;
+            case GROUPED -> {                                   // a new ticket that joined an OPEN incident at once
+                created++;
+                grouped++;
+            }
             case UNKNOWN_CODE -> unknownCodes++;
             case FAILED -> failed++;
         }

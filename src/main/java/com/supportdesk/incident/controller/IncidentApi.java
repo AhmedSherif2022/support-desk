@@ -1,7 +1,9 @@
 package com.supportdesk.incident.controller;
 import com.supportdesk.common.dto.PageResponse;
 import com.supportdesk.common.exception.ApiError;
+import com.supportdesk.incident.dto.IncidentDtos.CreateIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentDto;
+import com.supportdesk.incident.dto.IncidentDtos.LinkTicketsRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -9,13 +11,18 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import java.util.List;
 
@@ -32,8 +39,8 @@ import java.util.List;
         + "so a later burst of the same error joins that OPEN incident instead of opening a second. An error the "
         + "monitor handles late still joins the errors that occurred near it. A new incident is audited as "
         + "INCIDENT_CREATED and every later set of tickets that joins it as INCIDENT_TICKETS_LINKED (entity INCIDENT, "
-        + "entityId the incident id; a Guide Admin or Reviewer reads them at GET /api/audit/logs). Agents read; the "
-        + "job writes.")
+        + "entityId the incident id; a Guide Admin or Reviewer reads them at GET /api/audit/logs). Agents can also "
+        + "open an incident by hand (POST /api/incidents, source MANUAL) and add tickets to any OPEN incident.")
 public interface IncidentApi
 {
     @GetMapping
@@ -78,4 +85,55 @@ public interface IncidentApi
     @ApiResponse(responseCode = "404", description = "INCIDENT_NOT_FOUND",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     List<IncidentTicketDto> tickets(@Parameter(description = "Incident id.", example = "7") @PathVariable Long id);
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Open an incident by hand",
+            description = "For an outage the agent already knows about, before the monitor job groups it. Give the "
+                    + "categoryCode customers call about (recommended): the incident takes the error code its tickets "
+                    + "group under, and the service from its parent. Or give a known errorCode (an error rule, a "
+                    + "category default, or a category code). Same rules as automatic incidents: one OPEN incident per "
+                    + "error code and platform, linked tickets become CRITICAL. While it is OPEN, every new matching "
+                    + "ticket (monitor or agent) joins it the moment it is created, however long after. ticketNumbers "
+                    + "is optional; add tickets later with POST /api/incidents/{id}/tickets. Audited as "
+                    + "INCIDENT_CREATED with the agent as the user.")
+    @ApiResponse(responseCode = "201", description = "The new incident (source MANUAL)")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: title or platform missing, errorCode or service "
+            + "not valid, or startedAt in the future",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: no token, or it expired",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: not an AGENT",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "TICKET_NOT_FOUND: a ticket number does not exist",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "INCIDENT_ALREADY_OPEN: one is already open for this error code "
+            + "and platform (the message gives its id); TICKET_IN_OTHER_INCIDENT",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "422", description = "INCIDENT_CODE_REQUIRED (no category or error code), "
+            + "UNKNOWN_INCIDENT_CODE, INCIDENT_CODE_MISMATCH (error code does not belong to the category), "
+            + "CATEGORY_NOT_FOUND, or TICKET_NOT_OPEN (a ticket is resolved or closed)",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    IncidentDto create(@Valid @RequestBody CreateIncidentRequest request);
+
+    @PostMapping("/{id}/tickets")
+    @Operation(summary = "Add tickets to an incident",
+            description = "Works for manual and automatic incidents while the incident is OPEN. Each ticket must be "
+                    + "open and not in another incident; it becomes CRITICAL. Returns every ticket now linked. "
+                    + "Audited as INCIDENT_TICKETS_LINKED.")
+    @ApiResponse(responseCode = "200", description = "All tickets linked to the incident")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: no ticket numbers, or more than 100",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: no token, or it expired",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: not an AGENT",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "INCIDENT_NOT_FOUND or TICKET_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "TICKET_IN_OTHER_INCIDENT",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "422", description = "INCIDENT_NOT_OPEN, or TICKET_NOT_OPEN",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    List<IncidentTicketDto> linkTickets(@Parameter(description = "Incident id.", example = "7") @PathVariable Long id,
+                                        @Valid @RequestBody LinkTicketsRequest request);
 }

@@ -33,6 +33,9 @@ public interface TicketCategoryRepository extends JpaRepository<TicketCategory, 
 
     boolean existsByCodeIgnoreCase(String code);
 
+    /** Categories whose tickets fall back to this error code (manual incidents check the code is a known one). */
+    List<TicketCategory> findByDefaultErrorCodeIgnoreCase(String defaultErrorCode);
+
     @Query("SELECT p.code AS code, p.name AS name, COUNT(DISTINCT t.id) AS openCount "
             + "FROM TicketCategory p "
             + "LEFT JOIN TicketCategory sub ON sub.parent = p "

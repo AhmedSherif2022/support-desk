@@ -39,7 +39,7 @@ class MonitorJobRunTest
         run.count(EventOutcome.UNKNOWN_CODE);
 
         assertThat(run.getRowsRead()).isEqualTo(5);      // every row counts as read
-        assertThat(run.getCreated()).isEqualTo(2);
+        assertThat(run.getCreated()).isEqualTo(3);       // GROUPED = a new ticket that joined an open incident at once
         assertThat(run.getDuplicates()).isEqualTo(1);
         assertThat(run.getGrouped()).isEqualTo(1);
         assertThat(run.getUnknownCodes()).isEqualTo(1);

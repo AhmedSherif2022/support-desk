@@ -1,7 +1,9 @@
 package com.supportdesk.incident.entity;
+import com.supportdesk.auth.entity.User;
 import com.supportdesk.azure.enums.SyncStatus;
 import com.supportdesk.common.entity.BaseEntity;
 import com.supportdesk.customer.enums.Platform;
+import com.supportdesk.incident.enums.IncidentSource;
 import com.supportdesk.incident.enums.IncidentStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -46,6 +48,21 @@ public class Incident extends BaseEntity
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
+    // ---- Manual incidents: AUTO rows leave title, description and createdBy empty.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private IncidentSource source = IncidentSource.AUTO;
+
+    @Column(length = 150)
+    private String title;
+
+    @Column(length = 1000)
+    private String description;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by_id")
+    private User createdBy;
+
     // ---- E5 (Member 2): the incident's own Azure work item. Null until the outbox created it.
     @Column(name = "work_item_id")
     private Long workItemId;
@@ -70,6 +87,24 @@ public class Incident extends BaseEntity
         this.lastOccurredAt = lastOccurredAt;
     }
 
+
+    /** An incident an agent opens by hand. The error window starts at {@code startedAt} and ends now. */
+    public static Incident manual(String errorCode, Platform platform, String service, String title, String description,
+                                  User createdBy, Instant startedAt, Instant now)
+    {
+        Incident incident = new Incident(errorCode, platform, service, startedAt, now);
+        incident.source = IncidentSource.MANUAL;
+        incident.title = title;
+        incident.description = description;
+        incident.createdBy = createdBy;
+        return incident;
+    }
+
+    /** Tickets were linked by hand: only the distinct customer count changes, not the error window. */
+    public void updateAffectedCustomerCount(int affectedCustomerCount)
+    {
+        this.affectedCustomerCount = affectedCustomerCount;
+    }
 
     /** Called after tickets were linked: widens the error window and refreshes the distinct customer count. */
     public void recordLinkedErrors(Instant earliest, Instant latest, int affectedCustomerCount)

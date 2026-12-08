@@ -1,4 +1,5 @@
 package com.supportdesk.monitor.service;
+import com.supportdesk.incident.repository.IncidentTicketRepository;
 import com.supportdesk.monitor.entity.DetectedErrorEvent;
 import com.supportdesk.monitor.entity.ErrorRule;
 import com.supportdesk.monitor.enums.EventOutcome;
@@ -22,6 +23,7 @@ public class ErrorEventProcessor
     private final ErrorRuleService ruleService;
     private final AutoTicketService autoTicketService;
     private final ApplicationEventPublisher events;
+    private final IncidentTicketRepository incidentTicketRepository;
     private final Clock clock;
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -48,10 +50,15 @@ public class ErrorEventProcessor
 
         Ticket ticket = autoTicketService.create(event, rule.get(), now);
         event.markProcessed(EventOutcome.CREATED, ticket, now);
+        EventOutcome outcome = EventOutcome.CREATED;
+        if (incidentTicketRepository.findIncidentIdByTicketId(ticket.getId()).isPresent()) {
+            event.markGrouped();             // the new ticket joined an OPEN incident when it was created
+            outcome = EventOutcome.GROUPED;
+        }
 
 
         events.publishEvent(new AutoTicketCreatedEvent(ticket.getId(), event.getId(), event.getErrorCode(),
                 event.getPlatform(), rule.get().isAutoEscalate(), event.getOccurredAt()));
-        return EventOutcome.CREATED;
+        return outcome;
     }
 }
