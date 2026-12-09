@@ -48,10 +48,10 @@ class ServiceHealthServiceTest
         ServiceHealthResponse panel = service.panel();
 
         assertThat(panel.dataStale()).isFalse();
-        assertThat(panel.services()).hasSize(9);                      // 4 services x 2 platforms + Mobile app
+        assertThat(panel.services()).hasSize(11);                     // 5 services x 2 platforms + Mobile app
         assertThat(panel.services()).allMatch(row -> row.status() == ServiceHealthStatus.OPERATIONAL);
         assertThat(panel.services()).extracting(ServiceHealthRow::service)
-                .contains("AUTH", "PAYMENTS", "CARDS", "TRANSFERS", "MOBILE_APP");
+                .contains("AUTH", "OTP", "PAYMENTS", "CARDS", "TRANSFERS", "MOBILE_APP");
         assertThat(panel.services()).filteredOn(row -> row.service().equals("MOBILE_APP"))
                 .extracting(ServiceHealthRow::platform).containsExactly(Platform.MOBILE);
     }
@@ -92,7 +92,7 @@ class ServiceHealthServiceTest
         customers(Platform.MOBILE, "SOMETHING_ELSE", 1, 20);
         signals.incidents.add(new IncidentHit(Platform.WEB, "MOBILE_APP", 10L));        // the app has no WEB row
 
-        assertThat(service.panel().services()).hasSize(9);
+        assertThat(service.panel().services()).hasSize(11);
         assertThat(service.panel().services()).allMatch(row -> row.status() == ServiceHealthStatus.OPERATIONAL);
     }
 
@@ -127,8 +127,10 @@ class ServiceHealthServiceTest
 
         ServiceHealthResponse panel = service.panel();
 
-        assertThat(row(panel, "AUTH", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.DOWN);
-        assertThat(row(panel, "AUTH", Platform.MOBILE).openIncidentIds()).containsExactly(1L);
+        // OTP has its own row: INC-1 turns OTP · Mobile DOWN, not Login
+        assertThat(row(panel, "OTP", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.DOWN);
+        assertThat(row(panel, "OTP", Platform.MOBILE).openIncidentIds()).containsExactly(1L);
+        assertThat(row(panel, "AUTH", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
         assertThat(row(panel, "AUTH", Platform.WEB).openIncidentIds()).containsExactly(2L);
         assertThat(row(panel, "MOBILE_APP", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.DOWN);
     }
@@ -136,11 +138,13 @@ class ServiceHealthServiceTest
     @Test
     void customersWithTicketsCountTowardsDegradedAndEachCustomerOnlyOnce()
     {
-        // 3 customers with monitor errors on AUTH, 2 more calling about OTP (= AUTH), and customer 1 also calling
+        // 3 customers with monitor errors on AUTH, 2 more calling about Authentication (= AUTH), customer 1 also
+        // calling; and 4 OTP callers, which stay on the OTP row
         customers(Platform.MOBILE, "AUTH", 1, 3);
-        signals.customers.add(new CustomerHit(Platform.MOBILE, "OTP", 4));
+        signals.customers.add(new CustomerHit(Platform.MOBILE, "AUTHENTICATION", 4));
         signals.customers.add(new CustomerHit(Platform.MOBILE, "AUTHENTICATION", 5));
         signals.customers.add(new CustomerHit(Platform.MOBILE, "AUTHENTICATION", 1));
+        customers(Platform.MOBILE, "OTP", 20, 4);
         customers(Platform.MOBILE, "PAYMENTS", 10, 4);                                  // 4 callers: not enough
 
         ServiceHealthResponse panel = service.panel();
@@ -148,6 +152,8 @@ class ServiceHealthServiceTest
         ServiceHealthRow auth = row(panel, "AUTH", Platform.MOBILE);
         assertThat(auth.distinctCustomers()).isEqualTo(5);
         assertThat(auth.status()).isEqualTo(ServiceHealthStatus.DEGRADED);
+        assertThat(row(panel, "OTP", Platform.MOBILE).distinctCustomers()).isEqualTo(4);
+        assertThat(row(panel, "OTP", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
         assertThat(row(panel, "PAYMENTS", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
         assertThat(row(panel, "AUTH", Platform.WEB).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
     }
@@ -160,9 +166,10 @@ class ServiceHealthServiceTest
 
         ServiceHealthResponse panel = service.panel();
 
-        assertThat(row(panel, "AUTH", Platform.MOBILE).notices()).containsExactly(new ServiceHealthNotice(2119L, true, false));
+        assertThat(row(panel, "OTP", Platform.MOBILE).notices()).containsExactly(new ServiceHealthNotice(2119L, true, false));
+        assertThat(row(panel, "AUTH", Platform.MOBILE).notices()).isEmpty();
         assertThat(row(panel, "MOBILE_APP", Platform.MOBILE).notices()).containsExactly(new ServiceHealthNotice(2123L, false, true));
-        assertThat(row(panel, "AUTH", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
+        assertThat(row(panel, "OTP", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
     }
 
     private void customers(Platform platform, String service, long firstId, int count)

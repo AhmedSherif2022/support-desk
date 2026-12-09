@@ -26,7 +26,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Agent tickets reach Service health through their category: OTP and Authentication tickets count under AUTH, App
+ * Agent tickets reach Service health through their category: Authentication tickets count under AUTH, OTP tickets on
+ * their own OTP row, App
  * crashing under MOBILE_APP. Against the real database, through the API.
  */
 @SpringBootTest(properties = "supportdesk.monitor.enabled=false")
@@ -52,9 +53,10 @@ class ServiceHealthTicketsIntegrationTest
 
 
     @Test
-    void callersAboutOtpCountUnderLoginAndACriticalOneIsANotice() throws Exception
+    void callersAboutOtpCountOnTheOtpRowAndACriticalOneIsANotice() throws Exception
     {
-        int before = customers("AUTH", "MOBILE");
+        int before = customers("OTP", "MOBILE");
+        int loginBefore = customers("AUTH", "MOBILE");
 
         for (int i = 0; i < 4; i++) {
             agentTicket("OTP_NOT_RECEIVED", "MOBILE", "MEDIUM");
@@ -62,10 +64,11 @@ class ServiceHealthTicketsIntegrationTest
         long critical = agentTicket("OTP_NOT_RECEIVED", "MOBILE", "CRITICAL");
 
         String panel = panel();
-        assertThat(customers(panel, "AUTH", "MOBILE")).isEqualTo(before + 5);
-        assertThat(rowStatus(panel, "AUTH", "MOBILE")).isIn("DEGRADED", "DOWN");     // 5+ customers in the window
+        assertThat(customers(panel, "OTP", "MOBILE")).isEqualTo(before + 5);
+        assertThat(customers(panel, "AUTH", "MOBILE")).isEqualTo(loginBefore);          // Login is not touched
+        assertThat(rowStatus(panel, "OTP", "MOBILE")).isIn("DEGRADED", "DOWN");      // 5+ customers in the window
         List<Integer> notices = JsonPath.read(panel,
-                "$.services[?(@.service == 'AUTH' && @.platform == 'MOBILE')].notices[*].ticketNumber");
+                "$.services[?(@.service == 'OTP' && @.platform == 'MOBILE')].notices[*].ticketNumber");
         assertThat(notices).contains((int) critical);
     }
 
@@ -82,7 +85,7 @@ class ServiceHealthTicketsIntegrationTest
     }
 
     @Test
-    void anIncidentOpenedForOtpTurnsTheLoginRowDown() throws Exception
+    void anIncidentOpenedForOtpTurnsTheOtpRowDown() throws Exception
     {
         jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() "
                 + "WHERE status = 'OPEN' AND error_code = 'OTP_NOT_RECEIVED' AND platform = 'WEB'");
@@ -91,13 +94,13 @@ class ServiceHealthTicketsIntegrationTest
         String json = postJson("/api/incidents", "{\"title\":\"OTP not arriving\",\"categoryCode\":\"OTP_NOT_RECEIVED\","
                 + "\"platform\":\"WEB\",\"ticketNumbers\":[" + ticket + "]}")
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        assertThat((String) JsonPath.read(json, "$.service")).isEqualTo("AUTH");
+        assertThat((String) JsonPath.read(json, "$.service")).isEqualTo("OTP");
         int id = JsonPath.read(json, "$.id");
 
         String panel = panel();
-        assertThat(rowStatus(panel, "AUTH", "WEB")).isEqualTo("DOWN");
+        assertThat(rowStatus(panel, "OTP", "WEB")).isEqualTo("DOWN");
         List<List<Integer>> incidents = JsonPath.read(panel,
-                "$.services[?(@.service == 'AUTH' && @.platform == 'WEB')].openIncidentIds");
+                "$.services[?(@.service == 'OTP' && @.platform == 'WEB')].openIncidentIds");
         assertThat(incidents.get(0)).contains(id);
 
         jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() WHERE id = ?", id);

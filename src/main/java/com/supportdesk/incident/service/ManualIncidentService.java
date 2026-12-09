@@ -165,7 +165,7 @@ public class ManualIncidentService
         }
 
         // The service panel's name: from the category when not given (LOGIN_FAILED → AUTH), and a typed alias is
-        // mapped too (OTP → AUTH), so the incident turns the right Service health row DOWN.
+        // mapped too (AUTHENTICATION → AUTH), so the incident turns the right Service health row DOWN.
         String service = blankToNull(request.service());
         service = service == null ? BankService.forCategory(category) : BankService.normalize(service);
         return new Target(code, service.length() <= 40 ? service : service.substring(0, 40));

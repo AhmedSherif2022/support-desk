@@ -8,17 +8,18 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The bank services the home panel always lists. AUTH, PAYMENTS, CARDS and TRANSFERS appear on MOBILE and on WEB;
+ * The bank services the home panel always lists. AUTH, OTP, PAYMENTS, CARDS and TRANSFERS appear on MOBILE and on WEB;
  * MOBILE_APP (the app itself crashing) only on MOBILE.
  * <p>
  * Names match {@code detected_error_event.service} (AUTH, not the ticket category AUTHENTICATION). Ticket categories
  * reach a row through {@link #forCategory(TicketCategory)}: a sub-category counts under its top category, and the
- * top categories whose code is not a service name are mapped here (AUTHENTICATION and OTP → AUTH).
+ * top categories whose code is not a service name are mapped here (AUTHENTICATION → AUTH). OTP has its own row.
  * A service with no problem still appears, as OPERATIONAL.
  */
 public enum BankService
 {
     AUTH(Platform.MOBILE, Platform.WEB),
+    OTP(Platform.MOBILE, Platform.WEB),
     PAYMENTS(Platform.MOBILE, Platform.WEB),
     CARDS(Platform.MOBILE, Platform.WEB),
     TRANSFERS(Platform.MOBILE, Platform.WEB),
@@ -28,7 +29,6 @@ public enum BankService
     private static final Map<String, BankService> ALIASES = Map.of(
             "AUTHENTICATION", AUTH,
             "LOGIN", AUTH,
-            "OTP", AUTH,
             "APP", MOBILE_APP);
 
     private final List<Platform> platforms;
@@ -51,7 +51,7 @@ public enum BankService
 
     /**
      * The service a name stands for, in upper case: a service name itself, or one of its aliases (AUTHENTICATION,
-     * OTP → AUTH). Any other name comes back upper-cased as it is, and has no row.
+     * LOGIN → AUTH). Any other name comes back upper-cased as it is, and has no row.
      */
     public static String normalize(String service)
     {

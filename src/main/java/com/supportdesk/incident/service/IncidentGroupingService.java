@@ -281,7 +281,7 @@ public class IncidentGroupingService
 
         static Signal of(Ticket ticket)
         {
-            // The service panel's name for the ticket's top category (AUTHENTICATION and OTP → AUTH).
+            // The service panel's name for the ticket's top category (AUTHENTICATION → AUTH; OTP stays OTP).
             return new Signal(ticket.getCreatedAt(), ticket.getCustomer().getId(), ticket,
                     fit(BankService.forCategory(ticket.getCategory())), null);
         }
