@@ -32,6 +32,10 @@ public class Guide extends BaseEntity
     @Column(nullable = false, unique = true, length = 150)
     private String title;
 
+    /** E7: one line for the library list; null until a Guide Admin writes one. */
+    @Column(length = 300)
+    private String description;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id")
     private TicketCategory category;

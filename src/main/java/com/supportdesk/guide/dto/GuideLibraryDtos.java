@@ -31,16 +31,16 @@ public final class GuideLibraryDtos
     public record GuideLibraryItemDto(
             @Schema(example = "1") Long id,
             @Schema(example = "Login failed: server error") String title,
-            @Schema(description = "One line for the library list. Comes with the E7 contract migration "
-                    + "(guides.description); null until it is merged.", nullable = true)
+            @Schema(description = "One line for the library list; null when the guide has none.",
+                    example = "What to check when the app will not sign the customer in.", nullable = true)
             String description,
             @Schema(description = "How the guide is recommended to agents today.") MatchRulesDto matchRules,
             @Schema(description = "The version agents run today; null when the guide was never published.",
                     example = "2", nullable = true) Integer liveVersion,
             @Schema(description = "The version being edited or reviewed; null when none is open.",
                     example = "3", nullable = true) Integer openVersion,
-            @Schema(description = "DRAFT or IN_REVIEW (SCHEDULED once the contract migration lands). Null when no "
-                    + "version is open.", nullable = true) GuideVersionState openVersionState,
+            @Schema(description = "DRAFT, IN_REVIEW or SCHEDULED. Null when no version is open.", nullable = true)
+            GuideVersionState openVersionState,
             @Schema(description = "Every run of every version of this guide.", example = "24") long runs,
             @Schema(description = "Runs that finished with an outcome applied.", example = "20") long completedRuns,
             @Schema(description = "RESOLVED runs out of completedRuns, rounded. Null until a run has finished.",
@@ -60,7 +60,8 @@ public final class GuideLibraryDtos
     public record GuideVersionViewDto(
             @Schema(example = "7") Long versionId,
             @Schema(example = "2") int versionNumber,
-            @Schema(description = "DRAFT, IN_REVIEW, LIVE or RETIRED.", example = "LIVE") GuideVersionState state,
+            @Schema(description = "DRAFT, IN_REVIEW, SCHEDULED, LIVE or RETIRED.", example = "LIVE")
+            GuideVersionState state,
             @Schema(description = "When this version became live; null for a version that never was.",
                     nullable = true) Instant publishedAt,
             @Schema(description = "The decision tree the editor edits and the validator reads.") GuideTree tree,
@@ -71,8 +72,8 @@ public final class GuideLibraryDtos
     public record GuideLibraryDetailDto(
             @Schema(example = "1") Long id,
             @Schema(example = "Login failed: server error") String title,
-            @Schema(description = "One line for the library list. Comes with the E7 contract migration "
-                    + "(guides.description); null until it is merged.", nullable = true) String description,
+            @Schema(description = "One line for the library list; null when the guide has none.", nullable = true)
+            String description,
             @Schema(description = "How the guide is recommended to agents today.") MatchRulesDto matchRules,
             @Schema(description = "Every run of every version of this guide.", example = "24") long runs,
             @Schema(description = "Runs that finished with an outcome applied.", example = "20") long completedRuns,

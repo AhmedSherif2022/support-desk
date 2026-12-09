@@ -64,6 +64,13 @@ public enum ErrorCode
     GUIDE_FEEDBACK_NOT_FOUND(HttpStatus.NOT_FOUND, "This feedback does not exist."),
     GUIDE_STEP_NOT_TAKEN(HttpStatus.UNPROCESSABLE_ENTITY, "Only a step taken during this run, or where an abandoned run stopped, can be flagged."),
 
+    // guides (E7 authoring and review)
+    GUIDE_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND, "This guide version does not exist."),
+    GUIDE_HAS_PROBLEMS(HttpStatus.UNPROCESSABLE_ENTITY, "Fix the problems in this guide version first."),
+    GUIDE_NOT_DRAFT(HttpStatus.CONFLICT, "Only a draft can be saved or submitted for review."),
+    SELF_APPROVAL_BLOCKED(HttpStatus.FORBIDDEN, "You cannot approve a guide you wrote. Another reviewer has to."),
+    REVIEW_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "Write a note saying what to change when you send a version back."),
+
     // incidents
     INCIDENT_NOT_FOUND(HttpStatus.NOT_FOUND, "This incident does not exist."),
     INCIDENT_ALREADY_OPEN(HttpStatus.CONFLICT, "An incident for this error code and platform is already open."),
