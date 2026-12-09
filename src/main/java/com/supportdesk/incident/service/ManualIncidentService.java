@@ -6,6 +6,7 @@ import com.supportdesk.auth.entity.User;
 import com.supportdesk.auth.service.CurrentUserService;
 import com.supportdesk.common.enums.ErrorCode;
 import com.supportdesk.common.exception.BusinessRuleException;
+import com.supportdesk.health.enums.BankService;
 import com.supportdesk.incident.dto.IncidentDtos.CreateIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentDto;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
@@ -163,12 +164,10 @@ public class ManualIncidentService
             throw new BusinessRuleException(ErrorCode.INCIDENT_CODE_REQUIRED);
         }
 
+        // The service panel's name: from the category when not given (LOGIN_FAILED → AUTH), and a typed alias is
+        // mapped too (OTP → AUTH), so the incident turns the right Service health row DOWN.
         String service = blankToNull(request.service());
-        if (service == null) {
-            TicketCategory top = category.getParent() == null ? category : category.getParent();
-            service = top.getCode();
-        }
-        service = service.toUpperCase(Locale.ROOT);
+        service = service == null ? BankService.forCategory(category) : BankService.normalize(service);
         return new Target(code, service.length() <= 40 ? service : service.substring(0, 40));
     }
 

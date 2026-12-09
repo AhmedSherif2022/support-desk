@@ -5,7 +5,7 @@ import com.supportdesk.health.dto.ServiceHealthDtos.ServiceHealthResponse;
 import com.supportdesk.health.dto.ServiceHealthDtos.ServiceHealthRow;
 import com.supportdesk.health.dto.ServiceHealthDtos.ServiceHealthSettingsDto;
 import com.supportdesk.health.enums.ServiceHealthStatus;
-import com.supportdesk.health.service.ServiceHealthSignals.CustomerCount;
+import com.supportdesk.health.service.ServiceHealthSignals.CustomerHit;
 import com.supportdesk.health.service.ServiceHealthSignals.IncidentHit;
 import com.supportdesk.health.service.ServiceHealthSignals.NoticeHit;
 import com.supportdesk.monitor.entity.MonitorJobRun;
@@ -48,10 +48,12 @@ class ServiceHealthServiceTest
         ServiceHealthResponse panel = service.panel();
 
         assertThat(panel.dataStale()).isFalse();
-        assertThat(panel.services()).hasSize(8);
+        assertThat(panel.services()).hasSize(9);                      // 4 services x 2 platforms + Mobile app
         assertThat(panel.services()).allMatch(row -> row.status() == ServiceHealthStatus.OPERATIONAL);
         assertThat(panel.services()).extracting(ServiceHealthRow::service)
-                .contains("AUTH", "PAYMENTS", "CARDS", "TRANSFERS");
+                .contains("AUTH", "PAYMENTS", "CARDS", "TRANSFERS", "MOBILE_APP");
+        assertThat(panel.services()).filteredOn(row -> row.service().equals("MOBILE_APP"))
+                .extracting(ServiceHealthRow::platform).containsExactly(Platform.MOBILE);
     }
 
     @Test
@@ -74,8 +76,8 @@ class ServiceHealthServiceTest
     @Test
     void fiveDistinctCustomersDegradeThatServiceOnly()
     {
-        signals.counts.add(new CustomerCount(Platform.MOBILE, "TRANSFERS", 5));
-        signals.counts.add(new CustomerCount(Platform.MOBILE, "CARDS", 4));
+        customers(Platform.MOBILE, "TRANSFERS", 1, 5);
+        customers(Platform.MOBILE, "CARDS", 1, 4);
 
         ServiceHealthResponse panel = service.panel();
 
@@ -87,9 +89,10 @@ class ServiceHealthServiceTest
     void aBranchIncidentAndAnUnknownServiceDoNotCreateRows()
     {
         signals.incidents.add(new IncidentHit(Platform.BRANCH, "PAYMENTS", 9L));
-        signals.counts.add(new CustomerCount(Platform.MOBILE, "SOMETHING_ELSE", 20));
+        customers(Platform.MOBILE, "SOMETHING_ELSE", 1, 20);
+        signals.incidents.add(new IncidentHit(Platform.WEB, "MOBILE_APP", 10L));        // the app has no WEB row
 
-        assertThat(service.panel().services()).hasSize(8);
+        assertThat(service.panel().services()).hasSize(9);
         assertThat(service.panel().services()).allMatch(row -> row.status() == ServiceHealthStatus.OPERATIONAL);
     }
 
@@ -113,6 +116,62 @@ class ServiceHealthServiceTest
         assertThat(service.panel().services().get(0).status()).isEqualTo(ServiceHealthStatus.DOWN);
     }
 
+    // ---- tickets and categories reach the right row ----
+
+    @Test
+    void incidentsNamedByTheirCategoryLandOnThePanelsService()
+    {
+        signals.incidents.add(new IncidentHit(Platform.MOBILE, "OTP", 1L));               // INC-1 in production
+        signals.incidents.add(new IncidentHit(Platform.WEB, "AUTHENTICATION", 2L));
+        signals.incidents.add(new IncidentHit(Platform.MOBILE, "MOBILE_APP", 3L));
+
+        ServiceHealthResponse panel = service.panel();
+
+        assertThat(row(panel, "AUTH", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.DOWN);
+        assertThat(row(panel, "AUTH", Platform.MOBILE).openIncidentIds()).containsExactly(1L);
+        assertThat(row(panel, "AUTH", Platform.WEB).openIncidentIds()).containsExactly(2L);
+        assertThat(row(panel, "MOBILE_APP", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.DOWN);
+    }
+
+    @Test
+    void customersWithTicketsCountTowardsDegradedAndEachCustomerOnlyOnce()
+    {
+        // 3 customers with monitor errors on AUTH, 2 more calling about OTP (= AUTH), and customer 1 also calling
+        customers(Platform.MOBILE, "AUTH", 1, 3);
+        signals.customers.add(new CustomerHit(Platform.MOBILE, "OTP", 4));
+        signals.customers.add(new CustomerHit(Platform.MOBILE, "AUTHENTICATION", 5));
+        signals.customers.add(new CustomerHit(Platform.MOBILE, "AUTHENTICATION", 1));
+        customers(Platform.MOBILE, "PAYMENTS", 10, 4);                                  // 4 callers: not enough
+
+        ServiceHealthResponse panel = service.panel();
+
+        ServiceHealthRow auth = row(panel, "AUTH", Platform.MOBILE);
+        assertThat(auth.distinctCustomers()).isEqualTo(5);
+        assertThat(auth.status()).isEqualTo(ServiceHealthStatus.DEGRADED);
+        assertThat(row(panel, "PAYMENTS", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
+        assertThat(row(panel, "AUTH", Platform.WEB).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
+    }
+
+    @Test
+    void criticalAgentTicketsAreNoticesUnderTheirCategorysService()
+    {
+        signals.notices.add(new NoticeHit(Platform.MOBILE, "OTP", 2119L, true, false));
+        signals.notices.add(new NoticeHit(Platform.MOBILE, "MOBILE_APP", 2123L, false, true));
+
+        ServiceHealthResponse panel = service.panel();
+
+        assertThat(row(panel, "AUTH", Platform.MOBILE).notices()).containsExactly(new ServiceHealthNotice(2119L, true, false));
+        assertThat(row(panel, "MOBILE_APP", Platform.MOBILE).notices()).containsExactly(new ServiceHealthNotice(2123L, false, true));
+        assertThat(row(panel, "AUTH", Platform.MOBILE).status()).isEqualTo(ServiceHealthStatus.OPERATIONAL);
+    }
+
+    private void customers(Platform platform, String service, long firstId, int count)
+    {
+        for (long id = firstId; id < firstId + count; id++) {
+            signals.customers.add(new CustomerHit(platform, service, id));
+        }
+    }
+
     private void finishedAt(Instant at)
     {
         MonitorJobRun run = new MonitorJobRun(JobTrigger.SCHEDULE, at);
@@ -131,7 +190,7 @@ class ServiceHealthServiceTest
     private static final class FakeSignals implements ServiceHealthSignals
     {
         private final List<IncidentHit> incidents = new ArrayList<>();
-        private final List<CustomerCount> counts = new ArrayList<>();
+        private final List<CustomerHit> customers = new ArrayList<>();
         private final List<NoticeHit> notices = new ArrayList<>();
 
         @Override
@@ -141,13 +200,13 @@ class ServiceHealthServiceTest
         }
 
         @Override
-        public List<CustomerCount> distinctCustomersSince(Instant from)
+        public List<CustomerHit> affectedCustomersSince(Instant from)
         {
-            return counts;
+            return customers;
         }
 
         @Override
-        public List<NoticeHit> openAutoTicketNotices()
+        public List<NoticeHit> openTicketNotices()
         {
             return notices;
         }

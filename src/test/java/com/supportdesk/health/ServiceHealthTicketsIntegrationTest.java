@@ -1,0 +1,157 @@
+package com.supportdesk.health;
+
+import com.jayway.jsonpath.JsonPath;
+import com.supportdesk.TestUsernames;
+import com.supportdesk.auth.entity.User;
+import com.supportdesk.auth.enums.Role;
+import com.supportdesk.auth.repository.UserRepository;
+import com.supportdesk.auth.service.JwtService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Agent tickets reach Service health through their category: OTP and Authentication tickets count under AUTH, App
+ * crashing under MOBILE_APP. Against the real database, through the API.
+ */
+@SpringBootTest(properties = "supportdesk.monitor.enabled=false")
+@AutoConfigureMockMvc
+class ServiceHealthTicketsIntegrationTest
+{
+    @Autowired private MockMvc mockMvc;
+    @Autowired private UserRepository userRepository;
+    @Autowired private JwtService jwtService;
+    @Autowired private JdbcTemplate jdbc;
+
+    private String agent;
+
+    @BeforeEach
+    void newAgent()
+    {
+        String username = TestUsernames.unique("health");
+        String mobile = String.format("+2094%08d", ThreadLocalRandom.current().nextInt(100_000_000));
+        User user = userRepository.save(new User(username, "$2a$10$unused", "Service Health Test",
+                username + "@test.local", mobile, Role.AGENT));
+        agent = "Bearer " + jwtService.generateToken(user).token();
+    }
+
+
+    @Test
+    void callersAboutOtpCountUnderLoginAndACriticalOneIsANotice() throws Exception
+    {
+        int before = customers("AUTH", "MOBILE");
+
+        for (int i = 0; i < 4; i++) {
+            agentTicket("OTP_NOT_RECEIVED", "MOBILE", "MEDIUM");
+        }
+        long critical = agentTicket("OTP_NOT_RECEIVED", "MOBILE", "CRITICAL");
+
+        String panel = panel();
+        assertThat(customers(panel, "AUTH", "MOBILE")).isEqualTo(before + 5);
+        assertThat(rowStatus(panel, "AUTH", "MOBILE")).isIn("DEGRADED", "DOWN");     // 5+ customers in the window
+        List<Integer> notices = JsonPath.read(panel,
+                "$.services[?(@.service == 'AUTH' && @.platform == 'MOBILE')].notices[*].ticketNumber");
+        assertThat(notices).contains((int) critical);
+    }
+
+    @Test
+    void appCrashesHaveTheirOwnMobileRowAndNoWebRow() throws Exception
+    {
+        int before = customers("MOBILE_APP", "MOBILE");
+        agentTicket("APP_CRASHING", "MOBILE", "MEDIUM");
+
+        String panel = panel();
+        assertThat(customers(panel, "MOBILE_APP", "MOBILE")).isEqualTo(before + 1);
+        List<Object> webRows = JsonPath.read(panel, "$.services[?(@.service == 'MOBILE_APP' && @.platform == 'WEB')]");
+        assertThat(webRows).isEmpty();
+    }
+
+    @Test
+    void anIncidentOpenedForOtpTurnsTheLoginRowDown() throws Exception
+    {
+        jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() "
+                + "WHERE status = 'OPEN' AND error_code = 'OTP_NOT_RECEIVED' AND platform = 'WEB'");
+        long ticket = agentTicket("OTP_NOT_RECEIVED", "WEB", "MEDIUM");
+
+        String json = postJson("/api/incidents", "{\"title\":\"OTP not arriving\",\"categoryCode\":\"OTP_NOT_RECEIVED\","
+                + "\"platform\":\"WEB\",\"ticketNumbers\":[" + ticket + "]}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(json, "$.service")).isEqualTo("AUTH");
+        int id = JsonPath.read(json, "$.id");
+
+        String panel = panel();
+        assertThat(rowStatus(panel, "AUTH", "WEB")).isEqualTo("DOWN");
+        List<List<Integer>> incidents = JsonPath.read(panel,
+                "$.services[?(@.service == 'AUTH' && @.platform == 'WEB')].openIncidentIds");
+        assertThat(incidents.get(0)).contains(id);
+
+        jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() WHERE id = ?", id);
+    }
+
+
+    // ---- helpers ----
+
+    /** A new verified customer with an open agent ticket in {@code category}; returns the ticket number. */
+    private long agentTicket(String category, String platform, String priority) throws Exception
+    {
+        String number = String.valueOf(ThreadLocalRandom.current().nextInt(500_000, 599_999));
+        String mobile = String.format("+2093%08d", ThreadLocalRandom.current().nextInt(100_000_000));
+        String nid = String.format("%014d", ThreadLocalRandom.current().nextLong(10_000_000_000_000L, 99_999_999_999_999L));
+        jdbc.update("INSERT INTO customers (cif, full_name, national_id, mobile, date_of_birth, segment, preferred_language, created_at, updated_at) "
+                + "VALUES (?, 'Service Health Caller', ?, ?, '1990-01-01', 'RETAIL', 'EN', now(), now())", "CIF-" + number, nid, mobile);
+        postJson("/api/customers/" + number + "/verify", "{\"passedChecks\":[\"DATE_OF_BIRTH\",\"MOBILE_ON_FILE\"]}")
+                .andExpect(status().isOk());
+        String json = postJson("/api/tickets", "{\"cif\":\"" + number + "\",\"categoryCode\":\"" + category + "\","
+                + "\"priority\":\"" + priority + "\",\"title\":\"Service health test\",\"description\":\"Customer "
+                + "reports the problem other callers have.\",\"platform\":\"" + platform + "\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return Long.parseLong(JsonPath.<String>read(json, "$.number").substring(1));
+    }
+
+    private String panel() throws Exception
+    {
+        return mockMvc.perform(get("/api/service-health").header(HttpHeaders.AUTHORIZATION, agent))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    private int customers(String service, String platform) throws Exception
+    {
+        return customers(panel(), service, platform);
+    }
+
+    private static int customers(String panel, String service, String platform)
+    {
+        List<Integer> values = JsonPath.read(panel, "$.services[?(@.service == '" + service + "' && @.platform == '"
+                + platform + "')].distinctCustomers");
+        assertThat(values).hasSize(1);
+        return values.get(0);
+    }
+
+    private static String rowStatus(String panel, String service, String platform)
+    {
+        List<String> values = JsonPath.read(panel, "$.services[?(@.service == '" + service + "' && @.platform == '"
+                + platform + "')].status");
+        return values.get(0);
+    }
+
+    private ResultActions postJson(String url, String body) throws Exception
+    {
+        return mockMvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, agent)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+}

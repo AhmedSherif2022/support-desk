@@ -162,15 +162,13 @@ class ManualIncidentIntegrationTest
         jdbc.update("INSERT INTO ticket_categories (code, name, parent_id, default_priority, reference_required, "
                 + "default_error_code, active, created_at, updated_at) SELECT ?, 'Manual incident test', parent_id, "
                 + "'MEDIUM', FALSE, NULL, TRUE, now(), now() FROM ticket_categories WHERE code = 'LOGIN_FAILED'", category);
-        String parent = jdbc.queryForObject("SELECT p.code FROM ticket_categories c JOIN ticket_categories p "
-                + "ON p.id = c.parent_id WHERE c.code = 'LOGIN_FAILED'", String.class);
-
-        // only the category: the error code is the one its tickets group under, the service is its parent
+        // only the category: the error code is the one its tickets group under, the service is the Service health
+        // name of its parent (AUTHENTICATION → AUTH)
         String json = postJson("/api/incidents", "{\"title\":\"Login down\",\"categoryCode\":\"" + category.toLowerCase()
                 + "\",\"platform\":\"MOBILE\"}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.errorCode").value(category))
-                .andExpect(jsonPath("$.service").value(parent))
+                .andExpect(jsonPath("$.service").value("AUTH"))
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(json, "$.id")).longValue();
 

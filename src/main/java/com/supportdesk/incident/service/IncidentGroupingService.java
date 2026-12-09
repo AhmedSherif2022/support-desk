@@ -2,6 +2,7 @@ package com.supportdesk.incident.service;
 import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.service.AuditService;
 import com.supportdesk.customer.enums.Platform;
+import com.supportdesk.health.enums.BankService;
 import com.supportdesk.incident.entity.Incident;
 import com.supportdesk.incident.entity.IncidentTicket;
 import com.supportdesk.incident.enums.IncidentStatus;
@@ -280,9 +281,9 @@ public class IncidentGroupingService
 
         static Signal of(Ticket ticket)
         {
-            TicketCategory category = ticket.getCategory();
-            TicketCategory service = category.getParent() == null ? category : category.getParent();
-            return new Signal(ticket.getCreatedAt(), ticket.getCustomer().getId(), ticket, fit(service.getCode()), null);
+            // The service panel's name for the ticket's top category (AUTHENTICATION and OTP → AUTH).
+            return new Signal(ticket.getCreatedAt(), ticket.getCustomer().getId(), ticket,
+                    fit(BankService.forCategory(ticket.getCategory())), null);
         }
     }
 }

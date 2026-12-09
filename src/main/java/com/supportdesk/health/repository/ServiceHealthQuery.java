@@ -43,25 +43,41 @@ public class ServiceHealthQuery implements ServiceHealthSignals
     }
 
     @Override
-    public List<CustomerCount> distinctCustomersSince(Instant from)
+    public List<CustomerHit> affectedCustomersSince(Instant from)
     {
-        List<Object[]> rows = em.createQuery("""
-                select e.platform, upper(e.service), count(distinct e.customer.id)
+        // Monitor errors: the error's own service (AUTH, PAYMENTS ...).
+        List<Object[]> errors = em.createQuery("""
+                select distinct e.platform, upper(e.service), e.customer.id
                 from DetectedErrorEvent e
                 where e.occurredAt >= :from
-                group by e.platform, upper(e.service)
                 """, Object[].class)
                 .setParameter("from", from)
                 .getResultList();
-        return rows.stream()
-                .map(row -> new CustomerCount((Platform) row[0], (String) row[1], ((Number) row[2]).intValue()))
+        // Agent tickets: still open, created in the window; the service is the top category (mapped by the panel).
+        List<Object[]> tickets = em.createQuery("""
+                select distinct t.platform, coalesce(p.code, c.code), t.customer.id
+                from Ticket t
+                join t.category c
+                left join c.parent p
+                where t.origin = :manual
+                  and t.platform is not null
+                  and t.status not in :closed
+                  and t.createdAt >= :from
+                """, Object[].class)
+                .setParameter("manual", TicketOrigin.MANUAL)
+                .setParameter("closed", CLOSED)
+                .setParameter("from", from)
+                .getResultList();
+        return java.util.stream.Stream.concat(errors.stream(), tickets.stream())
+                .map(row -> new CustomerHit((Platform) row[0], upper(row[1]), ((Number) row[2]).longValue()))
                 .toList();
     }
 
     @Override
-    public List<NoticeHit> openAutoTicketNotices()
+    public List<NoticeHit> openTicketNotices()
     {
-        List<Object[]> rows = em.createQuery("""
+        // Automatic tickets: the service of the error that opened them.
+        List<Object[]> auto = em.createQuery("""
                 select e.platform, upper(e.service), t.ticketNumber, t.priority, t.slaState
                 from DetectedErrorEvent e
                 join e.ticket t
@@ -74,8 +90,24 @@ public class ServiceHealthQuery implements ServiceHealthSignals
                 .setParameter("critical", TicketPriority.CRITICAL)
                 .setParameter("breached", SlaState.BREACHED)
                 .getResultList();
-        return rows.stream()
-                .map(row -> new NoticeHit((Platform) row[0], (String) row[1], (Long) row[2],
+        // Agent tickets: their top category.
+        List<Object[]> manual = em.createQuery("""
+                select t.platform, coalesce(p.code, c.code), t.ticketNumber, t.priority, t.slaState
+                from Ticket t
+                join t.category c
+                left join c.parent p
+                where t.origin = :manual
+                  and t.platform is not null
+                  and t.status not in :closed
+                  and (t.priority = :critical or t.slaState = :breached)
+                """, Object[].class)
+                .setParameter("manual", TicketOrigin.MANUAL)
+                .setParameter("closed", CLOSED)
+                .setParameter("critical", TicketPriority.CRITICAL)
+                .setParameter("breached", SlaState.BREACHED)
+                .getResultList();
+        return java.util.stream.Stream.concat(auto.stream(), manual.stream())
+                .map(row -> new NoticeHit((Platform) row[0], upper(row[1]), (Long) row[2],
                         row[3] == TicketPriority.CRITICAL, row[4] == SlaState.BREACHED))
                 .toList();
     }

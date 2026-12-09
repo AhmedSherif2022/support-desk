@@ -5,7 +5,7 @@ import com.supportdesk.health.dto.ServiceHealthDtos.ServiceHealthResponse;
 import com.supportdesk.health.dto.ServiceHealthDtos.ServiceHealthRow;
 import com.supportdesk.health.enums.BankService;
 import com.supportdesk.health.enums.ServiceHealthStatus;
-import com.supportdesk.health.service.ServiceHealthSignals.CustomerCount;
+import com.supportdesk.health.service.ServiceHealthSignals.CustomerHit;
 import com.supportdesk.health.service.ServiceHealthSignals.IncidentHit;
 import com.supportdesk.health.service.ServiceHealthSignals.NoticeHit;
 import com.supportdesk.monitor.entity.MonitorJobRun;
@@ -18,22 +18,25 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/** The agent home panel. Computed on each request from incidents, error events and open auto-created tickets. */
+/**
+ * The agent home panel. Computed on each request from open incidents, monitor errors and open tickets (automatic and
+ * agent). Every service name is mapped to a row with {@link BankService#normalize}: a ticket counts under its top
+ * category (AUTHENTICATION and OTP under AUTH), so tickets, incidents and errors of one service meet on one row.
+ */
 @Service
 @RequiredArgsConstructor
 public class ServiceHealthService
 {
     /** Several missed monitor runs (the job itself is every minute) before a quiet row becomes UNKNOWN. */
     static final Duration STALE_AFTER = Duration.ofMinutes(5);
-
-    private static final List<Platform> PLATFORMS = List.of(Platform.MOBILE, Platform.WEB);
 
     private final ServiceHealthSignals signals;
     private final ServiceHealthSettingsService settings;
@@ -56,24 +59,25 @@ public class ServiceHealthService
 
         Map<Key, List<Long>> incidents = new LinkedHashMap<>();
         for (IncidentHit hit : signals.openIncidentsWithOpenTickets()) {
-            String service = upper(hit.service());
+            String service = BankService.normalize(hit.service());
             if (known(hit.platform(), service)) {
                 incidents.computeIfAbsent(new Key(hit.platform(), service), k -> new ArrayList<>())
                         .add(hit.incidentId());
             }
         }
 
-        Map<Key, Integer> customers = new LinkedHashMap<>();
-        for (CustomerCount count : signals.distinctCustomersSince(from)) {
-            String service = upper(count.service());
-            if (known(count.platform(), service)) {
-                customers.put(new Key(count.platform(), service), count.distinctCustomers());
+        // A customer with a monitor error and an open ticket on the same row counts once.
+        Map<Key, Set<Long>> affected = new LinkedHashMap<>();
+        for (CustomerHit hit : signals.affectedCustomersSince(from)) {
+            String service = BankService.normalize(hit.service());
+            if (known(hit.platform(), service)) {
+                affected.computeIfAbsent(new Key(hit.platform(), service), k -> new HashSet<>()).add(hit.customerId());
             }
         }
 
         Map<Key, Map<Long, boolean[]>> notices = new LinkedHashMap<>();
-        for (NoticeHit hit : signals.openAutoTicketNotices()) {
-            String service = upper(hit.service());
+        for (NoticeHit hit : signals.openTicketNotices()) {
+            String service = BankService.normalize(hit.service());
             if (!known(hit.platform(), service)) {
                 continue;
             }
@@ -84,10 +88,10 @@ public class ServiceHealthService
 
         List<ServiceHealthRow> rows = new ArrayList<>();
         for (BankService service : BankService.values()) {
-            for (Platform platform : PLATFORMS) {
+            for (Platform platform : service.platforms()) {
                 Key key = new Key(platform, service.name());
                 List<Long> incidentIds = incidents.getOrDefault(key, List.of());
-                int distinct = customers.getOrDefault(key, 0);
+                int distinct = affected.getOrDefault(key, Set.of()).size();
                 rows.add(new ServiceHealthRow(service.name(), platform,
                         ServiceHealthClassifier.classify(!incidentIds.isEmpty(), distinct, minCustomers, dataStale),
                         distinct, incidentIds, noticeList(notices.get(key))));
@@ -108,14 +112,9 @@ public class ServiceHealthService
                 .toList();
     }
 
-    private static String upper(String service)
-    {
-        return service == null ? "" : service.toUpperCase(Locale.ROOT);
-    }
-
     private static boolean known(Platform platform, String service)
     {
-        return (platform == Platform.MOBILE || platform == Platform.WEB) && BankService.known(service);
+        return platform != null && BankService.shown(service, platform);     // MOBILE_APP has no WEB row
     }
 
     private static Instant activityAt(MonitorJobRun run)

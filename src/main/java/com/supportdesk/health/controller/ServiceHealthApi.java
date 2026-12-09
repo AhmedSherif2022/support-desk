@@ -15,22 +15,27 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * not this backend's own health at /actuator/health.
  */
 @RequestMapping("/api/service-health")
-@Tag(name = "Service health", description = "Agent home: one row per bank service on MOBILE and on WEB. "
+@Tag(name = "Service health", description = "Agent home: one row per bank service on MOBILE and on WEB (Mobile app: "
+        + "MOBILE only). Tickets count under their top category: Authentication and OTP under AUTH. "
         + "DOWN means an open incident still has a ticket the agent has not closed. "
-        + "DEGRADED means enough distinct customers errored in the window set by the Guide Admin. "
+        + "DEGRADED means enough distinct customers had an error or opened a ticket in the window set by the Guide "
+        + "Admin. "
         + "A critical or SLA-breached ticket is a notice on the row and does not change the status.")
 public interface ServiceHealthApi
 {
     @GetMapping
     @Operation(summary = "Service health for the home screen",
-            description = "Eight rows, always: AUTH, PAYMENTS, CARDS and TRANSFERS, each on MOBILE and WEB. "
+            description = "Nine rows, always: AUTH, PAYMENTS, CARDS and TRANSFERS on MOBILE and WEB, and "
+                    + "MOBILE_APP on MOBILE. A ticket counts under its top category: AUTHENTICATION and OTP under AUTH, "
+                    + "MOBILE_APP (App crashing, App slow) under MOBILE_APP. "
                     + "Worst status first (DOWN, DEGRADED, UNKNOWN, OPERATIONAL). "
                     + "DOWN: an OPEN incident for that service and platform still has a linked ticket that is not "
-                    + "RESOLVED or CLOSED. DEGRADED: distinct customers with any error in the window "
+                    + "RESOLVED or CLOSED. DEGRADED: distinct customers with a monitor error, or an open agent ticket "
+                    + "created, in the window "
                     + "(GET /api/admin/service-health-settings) is at least the threshold. "
                     + "UNKNOWN: neither of those, and the monitor job has not started or finished in the last 5 minutes "
                     + "(dataStale is then true). OPERATIONAL: no reported problem. "
-                    + "notices lists open AUTO_CREATED tickets that are CRITICAL or have slaState BREACHED. "
+                    + "notices lists open tickets (automatic and agent) that are CRITICAL or have slaState BREACHED. "
                     + "They are there so the agent notices them; they do not change status.")
     @ApiResponse(responseCode = "200", description = "One row per fixed service and platform, worst status first",
             content = @Content(schema = @Schema(implementation = ServiceHealthResponse.class),
