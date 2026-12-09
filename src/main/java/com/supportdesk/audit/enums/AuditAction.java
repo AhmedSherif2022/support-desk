@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- INCIDENT_CREATED: enough different customers hit the same error on the same platform, so their tickets "
         + "were grouped into one incident and set to CRITICAL\n"
         + "- INCIDENT_TICKETS_LINKED: later tickets of the same error and platform joined an existing incident\n"
+        + "- INCIDENT_RESOLVED: an agent marked an incident resolved; its Service health row is no longer DOWN\n"
         + "- SETTING_CHANGED: the Guide Admin changed a runtime setting (the record holds the old and new value)\n"
         + "- CATEGORY_CREATED: the Guide Admin added a ticket category or sub-category\n"
         + "- TICKET_ESCALATED: an agent escalated a ticket to SRE (reason and urgency; the work item is sent by the outbox)\n"
@@ -58,6 +59,7 @@ public enum AuditAction {
     ERROR_EVENT_JOINED,
     INCIDENT_CREATED,
     INCIDENT_TICKETS_LINKED,
+    INCIDENT_RESOLVED,
     SETTING_CHANGED,
     CATEGORY_CREATED,
     TICKET_ESCALATED,

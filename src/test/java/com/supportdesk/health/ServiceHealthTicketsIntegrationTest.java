@@ -23,6 +23,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -138,6 +139,44 @@ class ServiceHealthTicketsIntegrationTest
         assertThat(rowStatus(panel(), "OTP", "WEB")).isEqualTo("DOWN");
 
         jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() WHERE id = ?", id);
+    }
+
+
+    @Test
+    void resolvingTheIncidentBringsTheRowBackToNormalAtOnce() throws Exception
+    {
+        jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() "
+                + "WHERE status = 'OPEN' AND error_code = 'OTP_NOT_RECEIVED' AND platform = 'WEB'");
+        long ticket = agentTicket("OTP_NOT_RECEIVED", "WEB", "MEDIUM");
+        int id = JsonPath.read(postJson("/api/incidents", "{\"title\":\"OTP not arriving\",\"categoryCode\":"
+                + "\"OTP_NOT_RECEIVED\",\"platform\":\"WEB\",\"ticketNumbers\":[" + ticket + "]}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        assertThat(rowStatus(panel(), "OTP", "WEB")).isEqualTo("DOWN");
+
+        // the agent resolves the incident: the ticket itself is still open, but the outage is over
+        postJson("/api/incidents/" + id + "/resolve", "{\"note\":\"SMS provider restored.\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.resolvedAt").isNotEmpty());
+        assertThat(otpWebIncidents()).doesNotContain(id);
+        assertThat(rowStatus(panel(), "OTP", "WEB")).isNotEqualTo("DOWN");
+        assertThat(jdbc.queryForObject("SELECT status FROM tickets WHERE ticket_number = ?", String.class, ticket))
+                .isEqualTo("NEW");
+
+        // a new OTP caller does not join the resolved incident
+        long later = agentTicket("OTP_NOT_RECEIVED", "WEB", "MEDIUM");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM incident_ticket it JOIN tickets t ON t.id = it.ticket_id "
+                + "WHERE t.ticket_number = ?", Integer.class, later)).isZero();
+
+        // resolving twice, or an unknown incident
+        postJson("/api/incidents/" + id + "/resolve", "{}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INCIDENT_ALREADY_RESOLVED"));
+        postJson("/api/incidents/987654321/resolve", "{}").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("INCIDENT_NOT_FOUND"));
+
+        String audit = jdbc.queryForObject("SELECT after_state FROM audit_logs WHERE action = 'INCIDENT_RESOLVED' "
+                + "AND entity_id = ? ORDER BY id DESC LIMIT 1", String.class, String.valueOf(id));
+        assertThat(audit).contains("SMS provider restored.", "\"previousStatus\":\"OPEN\"");
     }
 
 

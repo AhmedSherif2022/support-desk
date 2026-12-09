@@ -4,6 +4,7 @@ import com.supportdesk.common.exception.ApiError;
 import com.supportdesk.incident.dto.IncidentDtos.CreateIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentDto;
 import com.supportdesk.incident.dto.IncidentDtos.LinkTicketsRequest;
+import com.supportdesk.incident.dto.IncidentDtos.ResolveIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -136,4 +137,25 @@ public interface IncidentApi
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     List<IncidentTicketDto> linkTickets(@Parameter(description = "Incident id.", example = "7") @PathVariable Long id,
                                         @Valid @RequestBody LinkTicketsRequest request);
+
+    @PostMapping("/{id}/resolve")
+    @Operation(summary = "Resolve an incident",
+            description = "The outage is over. The incident becomes RESOLVED: its Service health row is no longer "
+                    + "DOWN, and new tickets no longer join it (a new burst can open a new incident). Works on OPEN "
+                    + "and SRE_FIXED incidents. Linked tickets stay as they are, since each is still a customer to "
+                    + "call back and close. The optional note is kept in the INCIDENT_RESOLVED audit record. "
+                    + "Send {} when there is no note.")
+    @ApiResponse(responseCode = "200", description = "The incident, now RESOLVED with resolvedAt")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: note longer than 1000 characters",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: no token, or it expired",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: not an AGENT",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "INCIDENT_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "INCIDENT_ALREADY_RESOLVED",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    IncidentDto resolve(@Parameter(description = "Incident id.", example = "7") @PathVariable Long id,
+                        @Valid @RequestBody(required = false) ResolveIncidentRequest request);
 }
