@@ -105,6 +105,41 @@ public class ManualIncidentService
     }
 
 
+    /**
+     * Ends an outage: the incident becomes RESOLVED, so it no longer turns its Service health row DOWN and new tickets
+     * no longer join it (a new burst can open a new incident). OPEN and SRE_FIXED incidents can be resolved. Linked
+     * tickets are left as they are: each is still a customer to call back and close. Audited as INCIDENT_RESOLVED.
+     */
+    @Transactional
+    public IncidentDto resolve(Long incidentId, String note)
+    {
+        jdbc.execute("SELECT pg_advisory_xact_lock(" + IncidentGroupingService.GROUPING_LOCK_KEY + ")");
+
+        Incident incident = incidentRepository.findById(incidentId)
+                .orElseThrow(() -> new IncidentNotFoundException(incidentId));
+        if (incident.getStatus() == IncidentStatus.RESOLVED) {
+            throw new BusinessRuleException(ErrorCode.INCIDENT_ALREADY_RESOLVED,
+                    "Incident " + incidentId + " was already resolved at " + incident.getResolvedAt() + ".");
+        }
+        IncidentStatus before = incident.getStatus();
+        incident.resolve(clock.instant());
+
+        long tickets = incidentTicketRepository.countByIncidentId(incidentId);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("incidentId", incident.getId());
+        after.put("errorCode", incident.getErrorCode());
+        after.put("platform", incident.getPlatform().name());
+        after.put("service", incident.getService());
+        after.put("previousStatus", before.name());
+        after.put("linkedTickets", tickets);
+        after.put("note", blankToNull(note));
+        auditService.recordForCurrentUser(AuditAction.INCIDENT_RESOLVED, IncidentGroupingService.ENTITY,
+                String.valueOf(incident.getId()), Map.of("status", before.name()), after);
+        log.info("Incident {} resolved by hand ({} linked tickets)", incident.getId(), tickets);
+        return IncidentDto.from(incident, tickets);
+    }
+
+
     @Transactional
     public List<IncidentTicketDto> linkTickets(Long incidentId, List<Long> ticketNumbers)
     {

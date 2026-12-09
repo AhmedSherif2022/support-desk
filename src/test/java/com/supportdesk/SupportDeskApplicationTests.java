@@ -47,6 +47,7 @@ class SupportDeskApplicationTests
                 .andExpect(jsonPath("$.paths['/api/incidents/{id}/tickets'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/incidents'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/incidents/{id}/tickets'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/incidents/{id}/resolve'].post").exists())
                 .andExpect(jsonPath("$.components.schemas.IncidentSource.description", not(emptyOrNullString())))
                 .andExpect(jsonPath("$.paths['/api/admin/incident-settings'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/incident-settings'].put").exists())

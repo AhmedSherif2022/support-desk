@@ -98,6 +98,15 @@ public final class IncidentDtos
     {
     }
 
+    /** An agent closes the outage. The note is kept in the audit record. */
+    public record ResolveIncidentRequest(
+            @Schema(description = "What fixed it (optional).", types = {"string", "null"},
+                    example = "SMS provider restored; OTPs are arriving again.")
+            @Size(max = 1000, message = "The note must be at most 1000 characters.")
+            String note)
+    {
+    }
+
     /** Tickets to add to an OPEN incident (manual or automatic). */
     public record LinkTicketsRequest(
             @Schema(example = "[2106, 2107]")

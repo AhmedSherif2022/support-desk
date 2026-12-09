@@ -5,6 +5,7 @@ import com.supportdesk.common.exception.BusinessRuleException;
 import com.supportdesk.incident.dto.IncidentDtos.CreateIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentDto;
 import com.supportdesk.incident.dto.IncidentDtos.LinkTicketsRequest;
+import com.supportdesk.incident.dto.IncidentDtos.ResolveIncidentRequest;
 import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
 import com.supportdesk.incident.enums.IncidentStatus;
 import com.supportdesk.incident.service.IncidentService;
@@ -35,6 +36,12 @@ public class IncidentController implements IncidentApi
     public List<IncidentTicketDto> linkTickets(Long id, LinkTicketsRequest request)
     {
         return manualIncidentService.linkTickets(id, request.ticketNumbers());
+    }
+
+    @Override
+    public IncidentDto resolve(Long id, ResolveIncidentRequest request)
+    {
+        return manualIncidentService.resolve(id, request == null ? null : request.note());
     }
 
     @Override
