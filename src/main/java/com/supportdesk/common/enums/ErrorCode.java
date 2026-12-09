@@ -66,6 +66,13 @@ public enum ErrorCode
 
     // incidents
     INCIDENT_NOT_FOUND(HttpStatus.NOT_FOUND, "This incident does not exist."),
+    INCIDENT_ALREADY_OPEN(HttpStatus.CONFLICT, "An incident for this error code and platform is already open."),
+    INCIDENT_NOT_OPEN(HttpStatus.UNPROCESSABLE_ENTITY, "Tickets can join only an OPEN incident."),
+    TICKET_IN_OTHER_INCIDENT(HttpStatus.CONFLICT, "This ticket is already part of an incident."),
+    TICKET_NOT_OPEN(HttpStatus.UNPROCESSABLE_ENTITY, "A resolved or closed ticket cannot join an incident."),
+    INCIDENT_CODE_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Give the category or the error code of the outage."),
+    UNKNOWN_INCIDENT_CODE(HttpStatus.UNPROCESSABLE_ENTITY, "No error rule or category uses this error code."),
+    INCIDENT_CODE_MISMATCH(HttpStatus.UNPROCESSABLE_ENTITY, "This error code does not belong to the chosen category."),
     INVALID_SETTING_VALUE(HttpStatus.UNPROCESSABLE_ENTITY, "This setting value is not allowed.");
 
     private final HttpStatus status;

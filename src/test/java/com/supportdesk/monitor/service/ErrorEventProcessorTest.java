@@ -1,6 +1,7 @@
 package com.supportdesk.monitor.service;
 import com.supportdesk.customer.entity.Customer;
 import com.supportdesk.customer.enums.Platform;
+import com.supportdesk.incident.repository.IncidentTicketRepository;
 import com.supportdesk.monitor.entity.DetectedErrorEvent;
 import com.supportdesk.monitor.entity.ErrorRule;
 import com.supportdesk.monitor.enums.EventOutcome;
@@ -32,7 +33,8 @@ class ErrorEventProcessorTest
     @BeforeEach
     void setUp()
     {
-        processor = new ErrorEventProcessor(ruleService, autoTicketService, events, Clock.fixed(NOW, ZoneOffset.UTC));
+        processor = new ErrorEventProcessor(ruleService, autoTicketService, events,
+                mock(IncidentTicketRepository.class), Clock.fixed(NOW, ZoneOffset.UTC));
         event = new DetectedErrorEvent(mock(Customer.class), "ERR_AUTH_503", Platform.MOBILE, "AUTH",
                 "503 from auth", "corr-1", NOW.minusSeconds(60));
     }

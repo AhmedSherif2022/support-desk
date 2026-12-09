@@ -21,6 +21,24 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
     @EntityGraph(attributePaths = {"customer", "category", "category.parent", "assignedAgent"})
     Optional<Ticket> findByTicketNumber(Long ticketNumber);
 
+    /**
+     * Incident grouping: open tickets agents created since {@code since}, with a platform, not in any incident yet.
+     * Category and customer come with them, ordered by creation time.
+     */
+    @Query("""
+            SELECT t FROM Ticket t
+            JOIN FETCH t.category
+            JOIN FETCH t.customer
+            WHERE t.origin = com.supportdesk.ticket.enums.TicketOrigin.MANUAL
+              AND t.platform IS NOT NULL
+              AND t.status NOT IN :closedStatuses
+              AND t.createdAt >= :since
+              AND NOT EXISTS (SELECT 1 FROM IncidentTicket it WHERE it.ticket = t)
+            ORDER BY t.createdAt, t.id
+            """)
+    List<Ticket> findAgentTicketsForGrouping(@Param("closedStatuses") Collection<TicketStatus> closedStatuses,
+                                            @Param("since") Instant since);
+
 
     Optional<Ticket> findFirstByCustomerIdAndCategoryIdAndStatusNotIn(Long customerId,
                                                                       Long categoryId,
