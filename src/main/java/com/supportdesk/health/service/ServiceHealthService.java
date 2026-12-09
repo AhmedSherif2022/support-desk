@@ -29,7 +29,7 @@ import java.util.Optional;
 /**
  * The agent home panel. Computed on each request from open incidents, monitor errors and open tickets (automatic and
  * agent). Every service name is mapped to a row with {@link BankService#normalize}: a ticket counts under its top
- * category (AUTHENTICATION and OTP under AUTH), so tickets, incidents and errors of one service meet on one row.
+ * category (AUTHENTICATION under AUTH; OTP has its own row), so tickets, incidents and errors of one service meet on one row.
  */
 @Service
 @RequiredArgsConstructor

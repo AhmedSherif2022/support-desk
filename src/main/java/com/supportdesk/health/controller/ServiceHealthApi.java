@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 @RequestMapping("/api/service-health")
 @Tag(name = "Service health", description = "Agent home: one row per bank service on MOBILE and on WEB (Mobile app: "
-        + "MOBILE only). Tickets count under their top category: Authentication and OTP under AUTH. "
+        + "MOBILE only). Tickets count under their top category: Authentication under AUTH, OTP under OTP. "
         + "DOWN means an open incident still has a ticket the agent has not closed. "
         + "DEGRADED means enough distinct customers had an error or opened a ticket in the window set by the Guide "
         + "Admin. "
@@ -25,8 +25,8 @@ public interface ServiceHealthApi
 {
     @GetMapping
     @Operation(summary = "Service health for the home screen",
-            description = "Nine rows, always: AUTH, PAYMENTS, CARDS and TRANSFERS on MOBILE and WEB, and "
-                    + "MOBILE_APP on MOBILE. A ticket counts under its top category: AUTHENTICATION and OTP under AUTH, "
+            description = "Eleven rows, always: AUTH, OTP, PAYMENTS, CARDS and TRANSFERS on MOBILE and WEB, and "
+                    + "MOBILE_APP on MOBILE. A ticket counts under its top category: AUTHENTICATION under AUTH, OTP under OTP, "
                     + "MOBILE_APP (App crashing, App slow) under MOBILE_APP. "
                     + "Worst status first (DOWN, DEGRADED, UNKNOWN, OPERATIONAL). "
                     + "DOWN: an OPEN incident for that service and platform still has a linked ticket that is not "
