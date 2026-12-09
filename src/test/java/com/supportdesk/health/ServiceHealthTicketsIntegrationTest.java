@@ -107,7 +107,55 @@ class ServiceHealthTicketsIntegrationTest
     }
 
 
+    @Test
+    void theRowStaysDownUntilEveryLinkedTicketIsResolvedThenComesBackWithANewTicket() throws Exception
+    {
+        jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() "
+                + "WHERE status = 'OPEN' AND error_code = 'OTP_NOT_RECEIVED' AND platform = 'WEB'");
+        long first = agentTicket("OTP_NOT_RECEIVED", "WEB", "MEDIUM");
+        long second = agentTicket("OTP_NOT_RECEIVED", "WEB", "MEDIUM");
+        int id = JsonPath.read(postJson("/api/incidents", "{\"title\":\"OTP not arriving\",\"categoryCode\":"
+                + "\"OTP_NOT_RECEIVED\",\"platform\":\"WEB\",\"ticketNumbers\":[" + first + "," + second + "]}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        assertThat(otpWebIncidents()).contains(id);
+        assertThat(rowStatus(panel(), "OTP", "WEB")).isEqualTo("DOWN");
+
+        // one of the two tickets resolved: the outage is still on
+        resolve(first);
+        assertThat(otpWebIncidents()).contains(id);
+        assertThat(rowStatus(panel(), "OTP", "WEB")).isEqualTo("DOWN");
+
+        // every linked ticket resolved: the incident no longer turns the row DOWN
+        resolve(second);
+        assertThat(otpWebIncidents()).doesNotContain(id);
+        assertThat(rowStatus(panel(), "OTP", "WEB")).isNotEqualTo("DOWN");
+        assertThat(jdbc.queryForObject("SELECT status FROM incident WHERE id = ?", String.class, id))
+                .isEqualTo("OPEN");                                                    // the incident itself stays open
+
+        // a new OTP caller joins the still-OPEN incident at once: DOWN again
+        agentTicket("OTP_NOT_RECEIVED", "WEB", "MEDIUM");
+        assertThat(otpWebIncidents()).contains(id);
+        assertThat(rowStatus(panel(), "OTP", "WEB")).isEqualTo("DOWN");
+
+        jdbc.update("UPDATE incident SET status = 'RESOLVED', resolved_at = now() WHERE id = ?", id);
+    }
+
+
     // ---- helpers ----
+
+    /** Pick up ticket, then Apply fix: TROUBLESHOOTING → RESOLVED, the agent's own steps. */
+    private void resolve(long ticket) throws Exception
+    {
+        postJson("/api/tickets/" + ticket + "/steps", "{\"step\":\"PICK_UP_TICKET\"}").andExpect(status().isOk());
+        postJson("/api/tickets/" + ticket + "/steps", "{\"step\":\"APPLY_FIX\"}").andExpect(status().isOk());
+    }
+
+    private List<Integer> otpWebIncidents() throws Exception
+    {
+        List<List<Integer>> ids = JsonPath.read(panel(),
+                "$.services[?(@.service == 'OTP' && @.platform == 'WEB')].openIncidentIds");
+        return ids.get(0);
+    }
 
     /** A new verified customer with an open agent ticket in {@code category}; returns the ticket number. */
     private long agentTicket(String category, String platform, String priority) throws Exception
