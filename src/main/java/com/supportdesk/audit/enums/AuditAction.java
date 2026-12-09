@@ -27,7 +27,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- AZURE_WEBHOOK_RECEIVED: an Azure DevOps change (webhook or reconciliation) was applied to a ticket or incident\n"
         + "- SRE_UPDATE_REQUESTED: an agent asked SRE for an update (a comment went to the work item)\n"
         + "- FIX_CONFIRMED: the customer confirmed the SRE fix (the ticket resolved)\n"
-        + "- FIX_REJECTED: the customer said the fix did not work (reopen comment to the work item when there is one; the ticket waits Reopened until SRE reopens it)")
+        + "- FIX_REJECTED: the customer said the fix did not work (reopen comment to the work item when there is one; the ticket waits Reopened until SRE reopens it)\n"
+        + "- GUIDE_DRAFT_CREATED: a Guide Admin started a guide, or copied a version into a new draft\n"
+        + "- GUIDE_SUBMITTED: a draft went to a Reviewer, with the author's reason\n"
+        + "- GUIDE_SENT_BACK: a Reviewer returned a version to its author with a note\n"
+        + "- GUIDE_SELF_APPROVAL_BLOCKED: the author tried to approve their own version; refused and recorded\n"
+        + "- GUIDE_SCHEDULED: a Reviewer approved the version to go live at a chosen time\n"
+        + "- GUIDE_PUBLISHED: the version became live; the version it replaced was retired\n"
+        + "- GUIDE_ROLLED_BACK: a retired version was copied into a new draft to go through review again")
 public enum AuditAction {
     ACCESS_DENIED,
     USER_LOGIN,
@@ -58,6 +65,13 @@ public enum AuditAction {
     AZURE_WEBHOOK_RECEIVED,
     SRE_UPDATE_REQUESTED,
     FIX_CONFIRMED,
-    FIX_REJECTED
+    FIX_REJECTED,
+    GUIDE_DRAFT_CREATED,
+    GUIDE_SUBMITTED,
+    GUIDE_SENT_BACK,
+    GUIDE_SELF_APPROVAL_BLOCKED,
+    GUIDE_SCHEDULED,
+    GUIDE_PUBLISHED,
+    GUIDE_ROLLED_BACK
 }
 

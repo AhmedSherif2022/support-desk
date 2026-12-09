@@ -35,8 +35,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class GuideLibraryService
 {
-    // SCHEDULED joins this set when the E7 contract migration widens ck_guide_versions_state.
-    private static final Set<GuideVersionState> OPEN = Set.of(GuideVersionState.DRAFT, GuideVersionState.IN_REVIEW);
+    /** A version a Guide Admin can still change, or a Reviewer still has to decide on. */
+    private static final Set<GuideVersionState> OPEN = Set.of(GuideVersionState.DRAFT, GuideVersionState.IN_REVIEW,
+            GuideVersionState.SCHEDULED);
 
     private final GuideRepository guides;
     private final GuideVersionRepository versions;
@@ -113,10 +114,9 @@ public class GuideLibraryService
                 Set.copyOf(guide.getPlatforms()), Set.copyOf(guide.getErrorCodes()));
     }
 
-    // TODO E7 contract: return guide.getDescription() once V27 adds guides.description. Until then the field is null.
     private static String description(Guide guide)
     {
-        return null;
+        return guide.getDescription();
     }
 
     private static GuideVersion live(List<GuideVersion> found)
