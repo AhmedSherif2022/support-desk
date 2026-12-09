@@ -32,7 +32,7 @@ class SupportDeskApplicationTests
                 .andExpect(jsonPath("$.tags[*].name", containsInAnyOrder("Audit", "Auth", "Customers", "Tickets",
                         "Guides", "Guide runs", "Guide feedback", "Ticket review", "Monitor job", "Incidents",
                         "Incident settings", "Ticket categories (admin)", "Service health", "Service health settings",
-                        "Escalation to SRE","Azure DevOps webhook")))
+                        "Escalation to SRE","Azure DevOps webhook", "Guide library", "Guide validation")))
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/tickets/{number}/escalation'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/tickets/{number}/escalation'].get").exists())
@@ -65,6 +65,10 @@ class SupportDeskApplicationTests
                 .andExpect(jsonPath("$.paths['/api/guide-runs/{id}/answers/{position}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/guide-runs/{id}/flags'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/guide-feedback'].get").exists())
+                // E7-S1, E7-S3 (Member 1): the library and the problems of one stored version
+                .andExpect(jsonPath("$.paths['/api/library/guides'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/library/guides/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}/problems'].get").exists())
                 .andExpect(jsonPath("$.components.schemas.QueueResponse").exists())
                 // agent APIs: every enum they expose is one shared, described schema; no backlog ids in titles
                 .andExpect(jsonPath("$.components.schemas['TicketPriority','SlaState','TicketOrigin','Platform','Segment','EnrollmentStatus','QueueChip','QueueSort','GuideRunStatus','GuideFeedbackStatus','OutcomeType','Role','AuditAction'].description", everyItem(not(emptyOrNullString()))))

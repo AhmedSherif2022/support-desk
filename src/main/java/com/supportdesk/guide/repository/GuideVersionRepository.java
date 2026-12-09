@@ -15,4 +15,9 @@ public interface GuideVersionRepository extends JpaRepository<GuideVersion, Long
     List<GuideVersion> findByState(GuideVersionState state);
 
     Optional<GuideVersion> findByGuideIdAndState(Long guideId, GuideVersionState state);
+
+    // E7-S1: the guide screen shows the live version and the one being edited or reviewed, newest first.
+    List<GuideVersion> findByGuideIdOrderByVersionNumberDesc(Long guideId);
+
+    Optional<GuideVersion> findByGuideIdAndVersionNumber(Long guideId, int versionNumber);
 }
