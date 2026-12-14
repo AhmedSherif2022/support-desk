@@ -32,7 +32,7 @@ class SupportDeskApplicationTests
                 .andExpect(jsonPath("$.tags[*].name", containsInAnyOrder("Audit", "Auth", "Customers", "Tickets",
                         "Guides", "Guide runs", "Guide feedback", "Ticket review", "Monitor job", "Incidents",
                         "Incident settings", "Ticket categories (admin)", "Service health", "Service health settings",
-                        "Escalation to SRE","Azure DevOps webhook", "Guide library", "Guide validation")))
+                        "Escalation to SRE","Azure DevOps webhook", "Guide library", "Guide validation", "Guide editor", "Guide preview")))
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/tickets/{number}/escalation'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/tickets/{number}/escalation'].get").exists())
@@ -73,6 +73,15 @@ class SupportDeskApplicationTests
                 .andExpect(jsonPath("$.paths['/api/library/guides'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/library/guides/{id}'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}/problems'].get").exists())
+                // E7 Member 2: editor and preview
+                .andExpect(jsonPath("$.paths['/api/admin/guides'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/drafts'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}'].put").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}/match-count'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}/submit'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/library/guides/{id}/versions/{v}/preview'].post").exists())
+                .andExpect(jsonPath("$.components.schemas.ApiError.properties.problems").exists())
                 .andExpect(jsonPath("$.components.schemas.QueueResponse").exists())
                 // agent APIs: every enum they expose is one shared, described schema; no backlog ids in titles
                 .andExpect(jsonPath("$.components.schemas['TicketPriority','SlaState','TicketOrigin','Platform','Segment','EnrollmentStatus','QueueChip','QueueSort','GuideRunStatus','GuideFeedbackStatus','OutcomeType','Role','AuditAction'].description", everyItem(not(emptyOrNullString()))))

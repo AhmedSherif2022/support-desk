@@ -51,6 +51,22 @@ public class Guide extends BaseEntity
     @Column(name = "error_code", nullable = false, length = 40)
     private Set<String> errorCodes = new HashSet<>();
 
+    /**
+     * E7-S2: a new guide from the editor. Its match rules are stored here too, but agents only see a guide that has a
+     * LIVE version, so a guide with nothing but a draft is never recommended.
+     */
+    public static Guide create(String title, String description, TicketCategory category, Set<Platform> platforms,
+                               Set<String> errorCodes)
+    {
+        Guide guide = new Guide();
+        guide.title = title;
+        guide.description = description;
+        guide.category = category;
+        guide.platforms = new HashSet<>(platforms);
+        guide.errorCodes = new HashSet<>(errorCodes);
+        return guide;
+    }
+
     public Optional<GuideMatchType> matchFor(Ticket ticket)
     {
         if (!platforms.contains(ticket.getPlatform())) {

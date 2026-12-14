@@ -20,4 +20,11 @@ public interface GuideVersionRepository extends JpaRepository<GuideVersion, Long
     List<GuideVersion> findByGuideIdOrderByVersionNumberDesc(Long guideId);
 
     Optional<GuideVersion> findByGuideIdAndVersionNumber(Long guideId, int versionNumber);
+
+    // E7-S2: one open version per guide (DRAFT, IN_REVIEW or SCHEDULED), and the next version number.
+    boolean existsByGuideIdAndStateIn(Long guideId, java.util.Collection<GuideVersionState> states);
+
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT coalesce(max(v.versionNumber), 0) FROM GuideVersion v WHERE v.guide.id = :guideId")
+    int maxVersionNumber(@org.springframework.data.repository.query.Param("guideId") Long guideId);
 }

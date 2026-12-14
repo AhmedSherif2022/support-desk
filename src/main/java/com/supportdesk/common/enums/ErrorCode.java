@@ -70,6 +70,9 @@ public enum ErrorCode
     GUIDE_NOT_DRAFT(HttpStatus.CONFLICT, "Only a draft can be saved or submitted for review."),
     SELF_APPROVAL_BLOCKED(HttpStatus.FORBIDDEN, "You cannot approve a guide you wrote. Another reviewer has to."),
     REVIEW_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "Write a note saying what to change when you send a version back."),
+    GUIDE_DRAFT_ALREADY_OPEN(HttpStatus.CONFLICT, "This guide already has a version being edited, reviewed or scheduled. Finish that one first."),
+    GUIDE_TITLE_TAKEN(HttpStatus.CONFLICT, "A guide with this title already exists."),
+    GUIDE_HAS_NO_LIVE_VERSION(HttpStatus.UNPROCESSABLE_ENTITY, "This guide has no live version to copy into a draft."),
 
     // incidents
     INCIDENT_NOT_FOUND(HttpStatus.NOT_FOUND, "This incident does not exist."),

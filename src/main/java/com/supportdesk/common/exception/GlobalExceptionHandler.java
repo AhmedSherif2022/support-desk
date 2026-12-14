@@ -34,6 +34,15 @@ public class GlobalExceptionHandler
     }
 
 
+    // GUIDE_HAS_PROBLEMS: the editor shows each problem next to its step.
+    @ExceptionHandler(ProblemsException.class)
+    public ResponseEntity<ApiError> handleProblems(ProblemsException ex, HttpServletRequest request) {
+        return ResponseEntity
+                .status(ex.getStatus())
+                .body(ApiError.withProblems(ex.getCode(), ex.getMessage(), request.getRequestURI(), ex.getProblems()));
+    }
+
+
     // 423 with retryAt / retryAfterSeconds (and Retry-After) so the login screen can show a countdown.
     // Any refusal that clears at a known time (423 ACCOUNT_LOCKED, 429 SRE_UPDATE_TOO_SOON): retryAt /
     // retryAfterSeconds + Retry-After.
