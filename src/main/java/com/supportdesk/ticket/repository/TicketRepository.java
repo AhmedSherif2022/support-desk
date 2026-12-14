@@ -78,4 +78,33 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
 
         long getTickets();
     }
+
+    /**
+     * E7-S2 match count: open tickets on these platforms whose customer error code is one of the guide's codes. The
+     * same rule as Guide.matchFor: an error code copied from the category is not the customer's, so it never matches.
+     * Pass a non-empty list of codes (a placeholder when the guide has none).
+     */
+    @Query("""
+            SELECT count(t) FROM Ticket t
+            WHERE t.status NOT IN :closedStatuses
+              AND t.platform IN :platforms
+              AND t.errorCodeFromCategory = false
+              AND t.errorCode IN :errorCodes
+            """)
+    long countOpenMatchingErrorCodes(@Param("closedStatuses") Collection<TicketStatus> closedStatuses,
+                                     @Param("platforms") Collection<com.supportdesk.customer.enums.Platform> platforms,
+                                     @Param("errorCodes") Collection<String> errorCodes);
+
+    /** E7-S2 match count: open tickets on these platforms in the guide's category that no error code matched. */
+    @Query("""
+            SELECT count(t) FROM Ticket t
+            WHERE t.status NOT IN :closedStatuses
+              AND t.platform IN :platforms
+              AND upper(t.category.code) = upper(:categoryCode)
+              AND (t.errorCodeFromCategory = true OR t.errorCode IS NULL OR t.errorCode NOT IN :errorCodes)
+            """)
+    long countOpenMatchingCategoryOnly(@Param("closedStatuses") Collection<TicketStatus> closedStatuses,
+                                       @Param("platforms") Collection<com.supportdesk.customer.enums.Platform> platforms,
+                                       @Param("categoryCode") String categoryCode,
+                                       @Param("errorCodes") Collection<String> errorCodes);
 }

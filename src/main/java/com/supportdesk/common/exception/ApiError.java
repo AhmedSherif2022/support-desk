@@ -3,6 +3,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 public record ApiError
@@ -26,27 +27,37 @@ public record ApiError
         @Schema(description = "Only on INVALID_CREDENTIALS from login: wrong passwords left before the account locks.",
                 example = "3", nullable = true)
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        Integer attemptsLeft
+        Integer attemptsLeft,
+
+        @Schema(description = "Only on GUIDE_HAS_PROBLEMS: what is wrong with the guide tree, one entry per problem (type, stepKey, message).",
+                nullable = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        List<?> problems
 )
 {
 
     public static ApiError of(String code, String message, String path)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null);
+        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null, null);
     }
 
     public static ApiError withFields(String code, String message, Map<String, String> fieldErrors, String path)
     {
-        return new ApiError(code, message, fieldErrors, path, Instant.now(), null, null, null);
+        return new ApiError(code, message, fieldErrors, path, Instant.now(), null, null, null, null);
     }
 
     public static ApiError retryLater(String code, String message, String path, Instant retryAt, long retryAfterSeconds)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), retryAt, retryAfterSeconds, null);
+        return new ApiError(code, message, Map.of(), path, Instant.now(), retryAt, retryAfterSeconds, null, null);
     }
 
     public static ApiError withAttemptsLeft(String code, String message, String path, int attemptsLeft)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, attemptsLeft);
+        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, attemptsLeft, null);
+    }
+
+    public static ApiError withProblems(String code, String message, String path, List<?> problems)
+    {
+        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null, List.copyOf(problems));
     }
 }
