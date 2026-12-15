@@ -52,4 +52,10 @@ public class GuideAdminController implements GuideAdminApi
     {
         return editor.submit(id, version, request.reason());
     }
+
+    @Override
+    public EditorVersionDto rollback(Long id, int version)
+    {
+        return editor.rollback(id, version);
+    }
 }

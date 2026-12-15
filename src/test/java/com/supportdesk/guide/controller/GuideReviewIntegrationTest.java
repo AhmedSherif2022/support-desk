@@ -63,7 +63,7 @@ class GuideReviewIntegrationTest
         assertThat(seeded.get("versionNumber")).isEqualTo(3);
         assertThat(seeded.get("liveVersion")).isEqualTo(1);
         assertThat((String) seeded.get("changeReason")).startsWith("Reword the first question");
-        assertThat(seeded.get("changeCount")).isEqualTo(4);
+        assertThat(seeded.get("changeCount")).isEqualTo(5);
         assertThat(seeded.get("checkThisCount")).isEqualTo(0);
     }
 
@@ -76,17 +76,18 @@ class GuideReviewIntegrationTest
                 .andExpect(jsonPath("$.header.title").value(SEEDED))
                 .andExpect(jsonPath("$.header.state").value("IN_REVIEW"))
                 .andExpect(jsonPath("$.header.liveVersion").value(1))
-                .andExpect(jsonPath("$.header.changeCount").value(4))
+                .andExpect(jsonPath("$.header.changeCount").value(5))
                 .andExpect(jsonPath("$.header.changeReason").exists())
                 .andExpect(jsonPath("$.header.unreachableSteps", hasSize(0)))
                 .andExpect(jsonPath("$.header.scope.proposedMatchRules.categoryCode").value("PAYMENT_FAILED"))
                 .andExpect(jsonPath("$.header.scope.matchRulesChanged").value(false))
                 .andExpect(jsonPath("$.changes[*].type",
-                        contains("STEP_REWORDED", "ROUTE_REMOVED", "ROUTE_ADDED", "STEP_ADDED")))
+                        contains("STEP_REWORDED", "ROUTE_REMOVED", "ROUTE_ADDED", "STEP_ADDED", "OUTCOME_ADDED")))
                 .andExpect(jsonPath("$.changes[0].stepKey").value("declined"))
                 .andExpect(jsonPath("$.changes[1].before").value("outcome 'escalate-payments' (ESCALATE)"))
                 .andExpect(jsonPath("$.changes[2].after").value("step 'blocked'"))
                 .andExpect(jsonPath("$.changes[3].stepKey").value("blocked"))
+                .andExpect(jsonPath("$.changes[4].outcomeKey").value("unblock"))
                 .andExpect(jsonPath("$.steps").value(nullValue()));
     }
 
@@ -154,7 +155,7 @@ class GuideReviewIntegrationTest
     }
 
     @Test
-    void diff_ofAGuideNeverPublished_isAllNewSteps() throws Exception
+    void diff_ofAGuideNeverPublished_isAllNewStepsAndOutcomes() throws Exception
     {
         String adminToken = bearer(user(Role.GUIDE_ADMIN));
         long guideId = createGuide(adminToken);
@@ -162,7 +163,8 @@ class GuideReviewIntegrationTest
             diff(guideId, 1, "CHANGES", bearer(Role.REVIEWER)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.header.liveVersion").value(nullValue()))
                     .andExpect(jsonPath("$.header.scope.liveMatchRules").value(nullValue()))
-                    .andExpect(jsonPath("$.changes[*].type", contains("STEP_ADDED", "STEP_ADDED")));
+                    .andExpect(jsonPath("$.changes[*].type", contains("STEP_ADDED", "STEP_ADDED",
+                            "OUTCOME_ADDED", "OUTCOME_ADDED", "OUTCOME_ADDED")));
         } finally {
             jdbc.update("UPDATE guide_versions SET state = 'RETIRED' WHERE guide_id = ?", guideId);
         }
@@ -182,7 +184,7 @@ class GuideReviewIntegrationTest
     }
 
     @Test
-    void endToEnd_adminEditsAndSubmits_reviewerSeesItQueuedWithEveryChange() throws Exception
+    void endToEnd_adminEditsAndSubmits_reviewerSeesEveryChangeAndPublishes() throws Exception
     {
         User admin = user(Role.GUIDE_ADMIN);
         String adminToken = bearer(admin);
@@ -234,6 +236,18 @@ class GuideReviewIntegrationTest
             perform(post("/api/library/guides/" + guideId + "/versions/2/preview"), reviewer,
                     Map.of("answers", List.of("yes", "no")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.step.key").value("q3"));
+
+            // Member 4: the Reviewer approves; v2 goes live, v1 is retired, and the queue no longer lists it.
+            perform(post("/api/review/guides/" + guideId + "/versions/2/decision"), reviewer,
+                    Map.of("decision", "APPROVE_NOW"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.state").value("LIVE"))
+                    .andExpect(jsonPath("$.retiredVersion").value(1));
+            assertThat(jdbc.queryForList("SELECT state FROM guide_versions WHERE guide_id = ? ORDER BY version_number",
+                    String.class, guideId)).containsExactly("RETIRED", "LIVE");
+            String after = mockMvc.perform(get("/api/review/guides").header(HttpHeaders.AUTHORIZATION, reviewer))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat((List<?>) JsonPath.read(after, "$[?(@.guideId == " + guideId + ")]")).isEmpty();
         } finally {
             jdbc.update("UPDATE guide_versions SET state = 'RETIRED' WHERE guide_id = ?", guideId);
         }

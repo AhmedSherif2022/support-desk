@@ -244,6 +244,19 @@ class GuideEditorIntegrationTest
                 .andExpect(jsonPath("$.matchRules.categoryName").exists());
     }
 
+    @Test
+    void matchCount_worksForAVersionWithNoErrorCodes() throws Exception
+    {
+        long guideId = newGuide();
+        perform(put("/api/admin/guides/" + guideId + "/versions/1"), admin, Map.of("tree", tree(), "matchRules",
+                Map.of("categoryCode", "LOGIN_FAILED", "platforms", List.of("MOBILE"), "errorCodes", List.of())))
+                .andExpect(status().isOk());
+
+        perform(get("/api/admin/guides/" + guideId + "/versions/1/match-count"), admin, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.byErrorCode").value(0));
+    }
+
     // ---- S4: preview ----
 
     @Test
@@ -305,7 +318,7 @@ class GuideEditorIntegrationTest
         return ((Number) JsonPath.read(body, "$.guideId")).longValue();
     }
 
-    /** Stands in for Member 4's publish, which is not built yet. */
+    /** Makes a version LIVE directly, so the editor tests need no Reviewer (GuideDecisionIntegrationTest covers publish). */
     private void publishByHand(long guideId, int version)
     {
         jdbc.update("UPDATE guide_versions SET state = 'LIVE', published_at = now() WHERE guide_id = ? AND version_number = ?",

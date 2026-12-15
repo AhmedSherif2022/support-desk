@@ -99,7 +99,7 @@ class GuideLibraryIntegrationTest
         mockMvc.perform(get("/api/admin/guides/" + guideId + "/versions/99/problems")
                         .header(HttpHeaders.AUTHORIZATION, token(Role.GUIDE_ADMIN)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("GUIDE_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("GUIDE_VERSION_NOT_FOUND"));
     }
 
     @Test

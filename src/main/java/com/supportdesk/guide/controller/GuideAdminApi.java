@@ -116,4 +116,22 @@ public interface GuideAdminApi
     EditorVersionDto submit(@Parameter(description = "Guide id.", example = "1") @PathVariable Long id,
                             @Parameter(description = "Version number.", example = "3") @PathVariable("v") int version,
                             @Valid @RequestBody SubmitRequest request);
+
+    @PostMapping("/{id}/versions/{v}/rollback")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Roll back to a retired version",
+            description = "Copies a RETIRED version's tree and match rules into a new DRAFT with the next version "
+                    + "number. Nothing changes for agents yet: the draft is submitted and reviewed like any other. "
+                    + "Refused while the guide has a version in DRAFT, IN_REVIEW or SCHEDULED. Audited as "
+                    + "GUIDE_ROLLED_BACK.")
+    @ApiResponse(responseCode = "201", description = "The new draft, based on the retired version")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: not a GUIDE_ADMIN",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "GUIDE_NOT_FOUND or GUIDE_VERSION_NOT_FOUND",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "409", description = "GUIDE_NOT_RETIRED or GUIDE_DRAFT_ALREADY_OPEN",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    EditorVersionDto rollback(@Parameter(description = "Guide id.", example = "4") @PathVariable Long id,
+                              @Parameter(description = "The RETIRED version to bring back.", example = "1")
+                              @PathVariable("v") int version);
 }

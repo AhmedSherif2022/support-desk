@@ -44,7 +44,11 @@
     { "key": "sreWorkItemId", "value": "" },
     { "key": "sreNextRev", "value": "" },
     { "key": "sreWaits", "value": "" },
-    { "key": "webhookSecret", "value": "" }
+    { "key": "webhookSecret", "value": "" },
+    { "key": "reviewerUsername", "value": "nour.ibrahim" },
+    { "key": "reviewerAccessToken", "value": "" },
+    { "key": "e7GuideId", "value": "" },
+    { "key": "e7PublishAt", "value": "" }
   ],
   "item": [
     {
@@ -4099,6 +4103,703 @@
               "mode": "raw",
               "raw": "{\n  \"eventType\": \"workitem.updated\",\n  \"resource\": {\n    \"workItemId\": {{sreWorkItemId}},\n    \"rev\": {{sreNextRev}},\n    \"fields\": {\n      \"System.State\": { \"newValue\": \"Active\" }\n    }\n  }\n}"
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Guide authoring and review (E7)",
+      "description": "Write a guide, send it back, approve it live, schedule the next version and try a rollback. The guide is matched to LOGIN_FAILED on WEB only, so the E4 MOBILE tickets never see it. v2 goes live by itself an hour after the run (the publish job). Agents hear about each publish on GET /api/guides/updates (server-sent events; Postman cannot hold that stream open, use Swagger or curl -N).",
+      "item": [
+        {
+          "name": "Login as youssef (GUIDE_ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminAccessToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login as nour (REVIEWER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('reviewerAccessToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{reviewerUsername}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin writes a new guide (v1 DRAFT, E7-S2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.test('state DRAFT', () => pm.expect(pm.response.json().state).to.eql('DRAFT'));",
+                  "pm.collectionVariables.set('e7GuideId', pm.response.json().guideId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/guides",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Web login help {{$timestamp}}\",\n  \"description\": \"Made by the Postman E7 folder.\",\n  \"matchRules\": {\n    \"categoryCode\": \"LOGIN_FAILED\",\n    \"platforms\": [\n      \"WEB\"\n    ],\n    \"errorCodes\": [\n      \"ERR_POSTMAN_E7\"\n    ]\n  },\n  \"tree\": {\n    \"start\": \"q1\",\n    \"steps\": {\n      \"q1\": {\n        \"question\": \"Does the web login page load?\",\n        \"answers\": [\n          {\n            \"key\": \"yes\",\n            \"label\": \"Yes\",\n            \"next\": \"q2\"\n          },\n          {\n            \"key\": \"no\",\n            \"label\": \"No\",\n            \"outcome\": \"escalate\"\n          }\n        ]\n      },\n      \"q2\": {\n        \"question\": \"Did clearing the browser cache help?\",\n        \"answers\": [\n          {\n            \"key\": \"yes\",\n            \"label\": \"Yes\",\n            \"outcome\": \"fixed\"\n          },\n          {\n            \"key\": \"no\",\n            \"label\": \"No\",\n            \"outcome\": \"escalate\"\n          }\n        ]\n      }\n    },\n    \"outcomes\": {\n      \"fixed\": {\n        \"type\": \"RESOLVED\",\n        \"result\": \"Cache cleared\",\n        \"customerScript\": \"Glad it works now.\"\n      },\n      \"escalate\": {\n        \"type\": \"ESCALATE\",\n        \"result\": \"Web login still failing\",\n        \"customerScript\": \"We are passing this on.\"\n      }\n    }\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin submits v1 for review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('state IN_REVIEW', () => pm.expect(pm.response.json().state).to.eql('IN_REVIEW'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/1/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"First version of the web login guide.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reviewer opens the queue (E7-S5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('lists the new guide', () => pm.expect(pm.response.json().map(i => i.guideId)).to.include(Number(pm.collectionVariables.get('e7GuideId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/review/guides"
+          }
+        },
+        {
+          "name": "Reviewer reads the diff (new steps and outcomes)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('new outcomes are listed', () => pm.expect(pm.response.json().changes.map(c => c.type)).to.include('OUTCOME_ADDED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/1/diff?view=CHANGES"
+          }
+        },
+        {
+          "name": "Send back without a note (E7-S6)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('REVIEW_NOTE_REQUIRED', () => pm.expect(pm.response.json().code).to.eql('REVIEW_NOTE_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/1/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"SEND_BACK\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Send back with a note",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('state DRAFT', () => pm.expect(pm.response.json().state).to.eql('DRAFT'));",
+                  "pm.test('note kept', () => pm.expect(pm.response.json().reviewNote).to.eql('Say which browser first.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/1/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"SEND_BACK\",\n  \"note\": \"Say which browser first.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin submits v1 again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('state IN_REVIEW', () => pm.expect(pm.response.json().state).to.eql('IN_REVIEW'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/1/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Browser named in the first question.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Guide Admin cannot decide",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/1/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE_NOW\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Approve and publish now",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('state LIVE', () => pm.expect(pm.response.json().state).to.eql('LIVE'));",
+                  "pm.test('nothing was live before', () => pm.expect(pm.response.json().retiredVersion).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/1/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE_NOW\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Decide on it again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('GUIDE_NOT_IN_REVIEW', () => pm.expect(pm.response.json().code).to.eql('GUIDE_NOT_IN_REVIEW'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/1/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE_NOW\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin starts v2 from the live version",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.test('v2', () => pm.expect(pm.response.json().versionNumber).to.eql(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/drafts"
+          }
+        },
+        {
+          "name": "Admin saves v2 with a new error code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/2",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tree\": {\n    \"start\": \"q1\",\n    \"steps\": {\n      \"q1\": {\n        \"question\": \"Does the web login page load?\",\n        \"answers\": [\n          {\n            \"key\": \"yes\",\n            \"label\": \"Yes\",\n            \"next\": \"q2\"\n          },\n          {\n            \"key\": \"no\",\n            \"label\": \"No\",\n            \"outcome\": \"escalate\"\n          }\n        ]\n      },\n      \"q2\": {\n        \"question\": \"Did clearing the browser cache help?\",\n        \"answers\": [\n          {\n            \"key\": \"yes\",\n            \"label\": \"Yes\",\n            \"outcome\": \"fixed\"\n          },\n          {\n            \"key\": \"no\",\n            \"label\": \"No\",\n            \"outcome\": \"escalate\"\n          }\n        ]\n      }\n    },\n    \"outcomes\": {\n      \"fixed\": {\n        \"type\": \"RESOLVED\",\n        \"result\": \"Cache cleared\",\n        \"customerScript\": \"Glad it works now.\"\n      },\n      \"escalate\": {\n        \"type\": \"ESCALATE\",\n        \"result\": \"Web login still failing\",\n        \"customerScript\": \"We are passing this on.\"\n      }\n    }\n  },\n  \"matchRules\": {\n    \"categoryCode\": \"LOGIN_FAILED\",\n    \"platforms\": [\n      \"WEB\"\n    ],\n    \"errorCodes\": [\n      \"ERR_POSTMAN_E7_V2\"\n    ]\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Admin submits v2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('state IN_REVIEW', () => pm.expect(pm.response.json().state).to.eql('IN_REVIEW'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/2/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Match the new error code.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Schedule in the past",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('VALIDATION_FAILED', () => pm.expect(pm.response.json().code).to.eql('VALIDATION_FAILED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/2/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE_SCHEDULED\",\n  \"publishAt\": \"2020-01-01T00:00:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Approve v2 to publish in one hour",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('e7PublishAt', new Date(Date.now() + 3600 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('state SCHEDULED', () => pm.expect(pm.response.json().state).to.eql('SCHEDULED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/review/guides/{{e7GuideId}}/versions/2/decision",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE_SCHEDULED\",\n  \"publishAt\": \"{{e7PublishAt}}\",\n  \"note\": \"Publish after the morning peak.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Roll back a version that is not retired (E7-S7)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('GUIDE_NOT_RETIRED', () => pm.expect(pm.response.json().code).to.eql('GUIDE_NOT_RETIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/1/rollback"
+          }
+        },
+        {
+          "name": "Reviewer cannot roll back",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reviewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/1/rollback"
           }
         }
       ]

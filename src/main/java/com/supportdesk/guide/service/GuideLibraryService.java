@@ -50,7 +50,8 @@ public class GuideLibraryService
     {
         Map<Long, RunStats> stats = runStats();
         Map<Long, List<GuideVersion>> byGuide = new HashMap<>();
-        for (GuideVersion version : versions.findAll()) {   // a few dozen rows; grouped by guide below
+        // A few dozen rows, grouped by guide below; newest first, like guide(id), so both show the same open version.
+        for (GuideVersion version : versions.findAll(Sort.by(Sort.Direction.DESC, "versionNumber"))) {
             byGuide.computeIfAbsent(version.getGuide().getId(), guideId -> new ArrayList<>()).add(version);
         }
         return guides.findAll(Sort.by("title")).stream()
@@ -78,7 +79,7 @@ public class GuideLibraryService
     public List<GuideProblemDto> problems(Long guideId, int versionNumber)
     {
         GuideVersion version = versions.findByGuideIdAndVersionNumber(guideId, versionNumber)
-                .orElseThrow(() -> new ApiException(ErrorCode.GUIDE_NOT_FOUND,
+                .orElseThrow(() -> new ApiException(ErrorCode.GUIDE_VERSION_NOT_FOUND,
                         "Guide " + guideId + " has no version " + versionNumber + "."));
         return problems(version.getTree());
     }

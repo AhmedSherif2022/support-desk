@@ -67,6 +67,16 @@ public class Guide extends BaseEntity
         return guide;
     }
 
+    /** E7-S6: on publish, the new LIVE version's rules become the ones agents are matched by. */
+    public void applyRules(TicketCategory newCategory, Set<Platform> newPlatforms, Set<String> newErrorCodes)
+    {
+        this.category = newCategory;
+        this.platforms.clear();
+        this.platforms.addAll(newPlatforms);
+        this.errorCodes.clear();
+        this.errorCodes.addAll(newErrorCodes);
+    }
+
     public Optional<GuideMatchType> matchFor(Ticket ticket)
     {
         if (!platforms.contains(ticket.getPlatform())) {

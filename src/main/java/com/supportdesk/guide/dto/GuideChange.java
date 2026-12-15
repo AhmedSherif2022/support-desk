@@ -13,7 +13,7 @@ public record GuideChange(
                 example = "balance", nullable = true) String stepKey,
         @Schema(description = "The answer it is on, for a reworded label or a route.", example = "yes", nullable = true)
         String answerKey,
-        @Schema(description = "The outcome it is on, for OUTCOME_CHANGED.", example = "escalate-payments",
+        @Schema(description = "The outcome it is on, for OUTCOME_CHANGED and OUTCOME_ADDED.", example = "escalate-payments",
                 nullable = true) String outcomeKey,
         @Schema(description = "What the live version has; null when the thing is new.",
                 example = "outcome 'escalate-payments' (ESCALATE)", nullable = true) String before,
@@ -37,6 +37,12 @@ public record GuideChange(
                                      String message)
     {
         return new GuideChange(type, stepKey, answerKey, null, before, after, message, false, null, false);
+    }
+
+    public static GuideChange outcomeAdded(String outcomeKey, String after, String message)
+    {
+        return new GuideChange(GuideChangeType.OUTCOME_ADDED, null, null, outcomeKey, null, after, message, false,
+                null, false);
     }
 
     public static GuideChange outcome(String outcomeKey, String before, String after, String message, boolean checkThis)

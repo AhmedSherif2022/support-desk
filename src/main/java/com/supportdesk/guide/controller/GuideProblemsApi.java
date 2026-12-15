@@ -37,7 +37,7 @@ public interface GuideProblemsApi
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: not a GUIDE_ADMIN",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
-    @ApiResponse(responseCode = "404", description = "GUIDE_NOT_FOUND: the guide, or that version of it, does not exist",
+    @ApiResponse(responseCode = "404", description = "GUIDE_VERSION_NOT_FOUND: the guide, or that version of it, does not exist",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     List<GuideProblemDto> problems(
             @Parameter(description = "Guide id.", example = "1") @PathVariable Long id,

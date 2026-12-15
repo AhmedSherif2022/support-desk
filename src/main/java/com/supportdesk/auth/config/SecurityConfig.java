@@ -5,6 +5,7 @@ import com.supportdesk.auth.security.JwtAuthenticationFilter;
 import com.supportdesk.auth.security.Permissions;
 import com.supportdesk.auth.security.SecurityErrorWriter;
 import com.supportdesk.auth.service.JwtService;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -53,6 +54,10 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())              // use corsConfigurationSource() below
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
+                    // 0. The second (async) dispatch of a request that was already authorized, e.g. when an SSE
+                    //    stream ends (E7-S7). The JWT filter does not run again on it, so it would be denied.
+                    auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
+
                     // 1. Open to everyone
                     auth.requestMatchers(HttpMethod.POST, Permissions.PUBLIC_POST.toArray(String[]::new)).permitAll();
                     auth.requestMatchers(Permissions.PUBLIC_ANY.toArray(String[]::new)).permitAll();

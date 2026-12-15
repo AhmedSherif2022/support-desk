@@ -3,7 +3,10 @@ package com.supportdesk.guide.dto;
 import com.supportdesk.guide.dto.GuideLibraryDtos.MatchRulesDto;
 import com.supportdesk.guide.entity.GuideTree;
 import com.supportdesk.guide.enums.GuideVersionState;
+import com.supportdesk.guide.enums.ReviewDecision;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.List;
@@ -35,6 +38,33 @@ public final class GuideReviewDtos
         REMOVED,
         CHANGED,
         UNCHANGED
+    }
+
+    /** E7-S6: what the Reviewer decides on a version IN_REVIEW. */
+    public record DecisionRequest(
+            @NotNull @Schema(example = "APPROVE_NOW") ReviewDecision decision,
+            @Schema(description = "APPROVE_SCHEDULED only: when the version goes live. Must be in the future.",
+                    example = "2026-12-20T07:00:00Z", nullable = true) Instant publishAt,
+            @Size(max = 1000) @Schema(description = "Required for SEND_BACK: what the author should change. "
+                    + "Optional on approval.", example = "Ask about the network before escalating.", nullable = true)
+            String note)
+    {
+    }
+
+    /** E7-S6: the version after the decision. */
+    public record DecisionResultDto(
+            @Schema(example = "4") Long guideId,
+            @Schema(example = "Payment declined by issuer") String title,
+            @Schema(example = "3") int versionNumber,
+            @Schema(description = "LIVE after APPROVE_NOW, SCHEDULED after APPROVE_SCHEDULED, DRAFT after SEND_BACK.")
+            GuideVersionState state,
+            @Schema(description = "When a SCHEDULED version goes live.", nullable = true) Instant publishAt,
+            @Schema(description = "When it went live.", nullable = true) Instant publishedAt,
+            @Schema(description = "The version this publish retired; null when nothing was live.", example = "1",
+                    nullable = true) Integer retiredVersion,
+            @Schema(example = "mona.hassan") String reviewedBy,
+            @Schema(nullable = true) String reviewNote)
+    {
     }
 
     public record ReviewQueueItemDto(

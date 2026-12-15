@@ -71,8 +71,8 @@ public class GuideEditorService
     private static final Set<GuideVersionState> OPEN = Set.of(GuideVersionState.DRAFT, GuideVersionState.IN_REVIEW,
             GuideVersionState.SCHEDULED);
     private static final List<TicketStatus> CLOSED = List.of(TicketStatus.RESOLVED, TicketStatus.CLOSED);
-    /** JPQL cannot take an empty IN list; no ticket has this error code. */
-    private static final List<String> NO_CODES = List.of("\u0000none");
+    /** JPQL cannot take an empty IN list; no ticket has this error code (and PostgreSQL refuses a NUL byte). */
+    private static final List<String> NO_CODES = List.of("-");
 
     private final GuideRepository guides;
     private final GuideVersionRepository versions;
@@ -116,12 +116,36 @@ public class GuideEditorService
                 .orElseThrow(() -> new BusinessRuleException(ErrorCode.GUIDE_HAS_NO_LIVE_VERSION,
                         "Guide " + guideId + " has no live version to copy."));
 
-        int number = versions.maxVersionNumber(guideId) + 1;
-        GuideVersion draft = versions.save(GuideVersion.draft(guide, number, live.getTree(),
-                live.effectiveMatchRules(), currentUserService.getCurrentUserEntity(), live));
+        return copyIntoDraft(guide, live, AuditAction.GUIDE_DRAFT_CREATED);
+    }
 
-        audit(AuditAction.GUIDE_DRAFT_CREATED, draft, Map.of("basedOnVersion", live.getVersionNumber()));
-        log.info("Guide {}: draft v{} copied from live v{}", guideId, number, live.getVersionNumber());
+    /**
+     * POST /api/admin/guides/{id}/versions/{v}/rollback (E7-S7): copies a RETIRED version into a new DRAFT, which then
+     * goes through submit and review like any other change. Refused while the guide has an open version.
+     */
+    @Transactional
+    public EditorVersionDto rollback(Long guideId, int versionNumber)
+    {
+        Guide guide = guides.findForUpdate(guideId).orElseThrow(() -> new GuideNotFoundException(guideId));
+        GuideVersion retired = find(guideId, versionNumber);
+        if (retired.getState() != GuideVersionState.RETIRED) {
+            throw new BusinessRuleException(ErrorCode.GUIDE_NOT_RETIRED, "Version " + versionNumber + " is "
+                    + retired.getState() + "; only a RETIRED version can be rolled back to.");
+        }
+        refuseSecondOpenVersion(guideId);
+        return copyIntoDraft(guide, retired, AuditAction.GUIDE_ROLLED_BACK);
+    }
+
+    /** The next version number as a DRAFT with the source's tree and rules, written by the current user. */
+    private EditorVersionDto copyIntoDraft(Guide guide, GuideVersion source, AuditAction action)
+    {
+        int number = versions.maxVersionNumber(guide.getId()) + 1;
+        GuideVersion draft = versions.save(GuideVersion.draft(guide, number, source.getTree(),
+                source.effectiveMatchRules(), currentUserService.getCurrentUserEntity(), source));
+
+        audit(action, draft, Map.of("basedOnVersion", source.getVersionNumber()));
+        log.info("Guide {}: draft v{} copied from {} v{}", guide.getId(), number, source.getState(),
+                source.getVersionNumber());
         return dto(draft);
     }
 
@@ -221,7 +245,7 @@ public class GuideEditorService
         return toDtos(validator.validate(tree));
     }
 
-    private static List<GuideProblemDto> toDtos(List<GuideProblem> problems)
+    static List<GuideProblemDto> toDtos(List<GuideProblem> problems)
     {
         return problems.stream()
                 .map(problem -> new GuideProblemDto(problem.type(), problem.stepKey(), problem.message()))
@@ -286,7 +310,7 @@ public class GuideEditorService
                 withVersion(version, new LinkedHashMap<>(extra)));
     }
 
-    private static Map<String, Object> withVersion(GuideVersion version, Map<String, Object> details)
+    static Map<String, Object> withVersion(GuideVersion version, Map<String, Object> details)
     {
         Map<String, Object> all = new LinkedHashMap<>();
         all.put("guideId", version.getGuide().getId());

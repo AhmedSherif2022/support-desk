@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.supportdesk.guide.enums.GuideChangeType.OUTCOME_ADDED;
 import static com.supportdesk.guide.enums.GuideChangeType.OUTCOME_CHANGED;
 import static com.supportdesk.guide.enums.GuideChangeType.ROUTE_ADDED;
 import static com.supportdesk.guide.enums.GuideChangeType.ROUTE_REMOVED;
@@ -103,6 +104,20 @@ class GuideDiffServiceTest
     }
 
     @Test
+    void aNewOutcomeIsListedWithItsCustomerScript()
+    {
+        Map<String, Outcome> outcomes = new HashMap<>(live().outcomes());
+        outcomes.put("wifi", new Outcome(OutcomeType.FOLLOW_UP, "Asked to try Wi-Fi", "Please try on Wi-Fi."));
+
+        List<GuideChange> changes = GuideDiffService.changes(live(), tree("q1", live().steps(), outcomes));
+
+        assertThat(changes).extracting(GuideChange::type).containsExactly(OUTCOME_ADDED);
+        assertThat(changes.get(0).outcomeKey()).isEqualTo("wifi");
+        assertThat(changes.get(0).after()).contains("Please try on Wi-Fi.");
+        assertThat(changes.get(0).checkThis()).isFalse();
+    }
+
+    @Test
     void anOutcomeWhoseTypeChangesIsFlaggedCheckThis_butNewWordsAreNot()
     {
         Map<String, Outcome> outcomes = new HashMap<>(live().outcomes());
@@ -137,12 +152,13 @@ class GuideDiffServiceTest
     }
 
     @Test
-    void aGuideNeverPublishedIsAllNewSteps_inReadingOrder()
+    void aGuideNeverPublishedIsAllNewStepsThenAllNewOutcomes_inReadingOrder()
     {
         List<GuideChange> changes = GuideDiffService.changes(null, live());
 
-        assertThat(changes).extracting(GuideChange::type).containsOnly(STEP_ADDED);
-        assertThat(changes).extracting(GuideChange::stepKey).containsExactly("q1", "q2");
+        assertThat(changes).extracting(GuideChange::type)
+                .containsExactly(STEP_ADDED, STEP_ADDED, OUTCOME_ADDED, OUTCOME_ADDED, OUTCOME_ADDED);
+        assertThat(changes.subList(0, 2)).extracting(GuideChange::stepKey).containsExactly("q1", "q2");
     }
 
     @Test

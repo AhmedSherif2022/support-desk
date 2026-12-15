@@ -65,6 +65,20 @@ public class GuideVersion extends BaseEntity
     @Column(columnDefinition = "jsonb")
     private GuideMatchRules matchRules;
 
+    /** The Reviewer who decided on this version (approve, schedule or send back). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by_id")
+    private User reviewedBy;
+
+    private Instant reviewedAt;
+
+    /** The Reviewer's note: required when sending back, optional on approval. */
+    @Column(length = 1000)
+    private String reviewNote;
+
+    /** When a SCHEDULED version goes live (ScheduledPublishJob). */
+    private Instant publishAt;
+
     /** E7-S2: a new DRAFT, either a guide's first version or a copy of another version (basedOn). */
     public static GuideVersion draft(Guide owner, int number, GuideTree draftTree, GuideMatchRules rules,
                                      User writer, GuideVersion basedOn)
@@ -80,9 +94,15 @@ public class GuideVersion extends BaseEntity
         return version;
     }
 
-        public boolean isDraft()
-        {
-            return state == GuideVersionState.DRAFT;
+    public boolean isDraft()
+    {
+        return state == GuideVersionState.DRAFT;
+    }
+
+    /** True when this user started the version. A version with no author (before E7, or the seed) is nobody's. */
+    public boolean isAuthoredBy(User user)
+    {
+        return author != null && user != null && author.getId().equals(user.getId());
     }
 
     /** The rules this version would be matched by once live: its own, or the guide's for a pre-E7 version. */
@@ -104,5 +124,49 @@ public class GuideVersion extends BaseEntity
         this.state = GuideVersionState.IN_REVIEW;
         this.changeReason = reason;
         this.submittedAt = now;
+    }
+
+    /** E7-S6: back to the author as a DRAFT, with what to change; a SCHEDULED version loses its publish time. */
+    public void sendBack(User reviewer, String note, Instant now)
+    {
+        this.state = GuideVersionState.DRAFT;
+        this.publishAt = null;
+        review(reviewer, note, now);
+    }
+
+    /** E7-S6: approved to go live at a set time; ScheduledPublishJob publishes it then. */
+    public void schedule(User reviewer, String note, Instant at, Instant now)
+    {
+        this.state = GuideVersionState.SCHEDULED;
+        this.publishAt = at;
+        review(reviewer, note, now);
+    }
+
+    /** E7-S6: approved to go live now; GuidePublisher makes it LIVE in the same transaction. */
+    public void approve(User reviewer, String note, Instant now)
+    {
+        review(reviewer, note, now);
+    }
+
+    /** E7-S6: what agents run from now on. Its rules are stored on it, so a later rollback brings back these rules. */
+    public void goLive(Instant now)
+    {
+        this.matchRules = effectiveMatchRules();
+        this.state = GuideVersionState.LIVE;
+        this.publishedAt = now;
+    }
+
+    /** E7-S6: replaced by a newer version. Keeps its rules first: the guide's own columns are about to change. */
+    public void retire()
+    {
+        this.matchRules = effectiveMatchRules();
+        this.state = GuideVersionState.RETIRED;
+    }
+
+    private void review(User reviewer, String note, Instant now)
+    {
+        this.reviewedBy = reviewer;
+        this.reviewedAt = now;
+        this.reviewNote = note;
     }
 }

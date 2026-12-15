@@ -5,6 +5,7 @@ import com.supportdesk.guide.enums.GuideVersionState;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,4 +28,8 @@ public interface GuideVersionRepository extends JpaRepository<GuideVersion, Long
     @org.springframework.data.jpa.repository.Query(
             "SELECT coalesce(max(v.versionNumber), 0) FROM GuideVersion v WHERE v.guide.id = :guideId")
     int maxVersionNumber(@org.springframework.data.repository.query.Param("guideId") Long guideId);
+
+    // E7-S6: SCHEDULED versions whose publish time has come, oldest first (index ix_guide_versions_due).
+    @EntityGraph(attributePaths = "guide")
+    List<GuideVersion> findByStateAndPublishAtLessThanEqualOrderByPublishAtAsc(GuideVersionState state, Instant now);
 }

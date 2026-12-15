@@ -138,7 +138,11 @@ public class GuideDiffService
         for (String key : new TreeSet<>(proposed.outcomes().keySet())) {
             Outcome before = liveOutcomes.get(key);
             Outcome after = proposed.outcomes().get(key);
-            if (before != null && !before.equals(after)) {
+            // A removed outcome needs no line of its own: every answer that led to it shows as ROUTE_REMOVED.
+            if (before == null) {
+                changes.add(GuideChange.outcomeAdded(key, describe(after),
+                        "New outcome '" + key + "': " + describe(after)));
+            } else if (!before.equals(after)) {
                 changes.add(outcomeChange(key, before, after));
             }
         }
@@ -288,7 +292,7 @@ public class GuideDiffService
                                  Set<String> unreachable, long runsLast30Days)
     {
         GuideMatchRules proposedRules = proposed.effectiveMatchRules();
-        GuideMatchRules liveRules = live == null ? null : GuideMatchRules.of(proposed.getGuide());
+        GuideMatchRules liveRules = live == null ? null : live.effectiveMatchRules();
         ReviewScopeDto scope = new ReviewScopeDto(runsLast30Days, liveRules == null ? null : rulesDto(liveRules),
                 rulesDto(proposedRules), liveRules != null && !sameRules(liveRules, proposedRules));
         return new DiffHeaderDto(proposed.getGuide().getId(), proposed.getGuide().getTitle(),
