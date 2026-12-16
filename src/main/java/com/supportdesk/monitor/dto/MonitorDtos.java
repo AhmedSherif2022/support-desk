@@ -19,7 +19,7 @@ public final class MonitorDtos
             @Schema(example = "7") int created,
             @Schema(example = "1") int duplicates,
             @Schema(example = "0") int grouped,
-            @Schema(example = "1") int unknownCodes,
+            @Schema(example = "1", description = "Rows with no error rule: each opened a ticket in Triage (E8-S1).") int unknownCodes,
             @Schema(example = "0", description = "Rows that threw and were set aside as FAILED.") int failed,
             @Schema(description = "Why the run stopped; null when it finished normally.", types = {"string", "null"}) String error)
     {

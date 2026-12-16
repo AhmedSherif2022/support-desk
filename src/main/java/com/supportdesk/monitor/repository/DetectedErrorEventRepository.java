@@ -39,9 +39,17 @@ public interface DetectedErrorEventRepository extends JpaRepository<DetectedErro
 
     List<DetectedErrorEvent> findByTicketIdOrderByOccurredAtDesc(Long ticketId);
 
+    /** E8-S1: every error row that opened or joined one of these tickets. */
+    List<DetectedErrorEvent> findByTicketIdIn(Collection<Long> ticketIds);
+
+    /** E8-S4: error rows per code since a time, as [errorCode, count]. */
+    @Query("SELECT e.errorCode, COUNT(e) FROM DetectedErrorEvent e WHERE e.occurredAt >= :since GROUP BY e.errorCode")
+    List<Object[]> countByErrorCodeSince(@Param("since") Instant since);
+
 
     /**
-     * E6-S3: errors that may still form or join an incident — rows (CREATED or DUPLICATE) handled since {@code since}
+     * E6-S3: errors that may still form or join an incident — rows (CREATED, DUPLICATE, or UNKNOWN_CODE once a rule
+     * moved its triage ticket to the queue, E8-S1) handled since {@code since}
      * or that occurred since {@code occurredFrom}, whose automatic ticket is still open and not linked to any incident
      * yet. Ordered so one pass can walk them group by group. Both bounds keep older rows from being read on every run.
      */
@@ -49,8 +57,10 @@ public interface DetectedErrorEventRepository extends JpaRepository<DetectedErro
             SELECT e FROM DetectedErrorEvent e
             JOIN FETCH e.ticket t
             WHERE e.outcome IN (com.supportdesk.monitor.enums.EventOutcome.CREATED,
-                                com.supportdesk.monitor.enums.EventOutcome.DUPLICATE)
+                                com.supportdesk.monitor.enums.EventOutcome.DUPLICATE,
+                                com.supportdesk.monitor.enums.EventOutcome.UNKNOWN_CODE)
               AND t.origin = com.supportdesk.ticket.enums.TicketOrigin.AUTO_CREATED
+              AND t.triage = false
               AND t.status NOT IN :closedStatuses
               AND NOT EXISTS (SELECT 1 FROM IncidentTicket it WHERE it.ticket = t)
               AND (e.processedAt >= :since OR e.occurredAt >= :occurredFrom)

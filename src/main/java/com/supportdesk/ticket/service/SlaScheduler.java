@@ -39,6 +39,9 @@ public class SlaScheduler
     {
         Instant now = clock.instant();
         for (Ticket ticket : tickets.findByStatusNotIn(CLOSED_STATUSES)) {
+            if (ticket.isTriage()) {
+                continue;                     // E8-S1: no SLA warnings while it waits in Triage; the clock restarts when it leaves
+            }
             SlaState previous = ticket.getSlaState();
             SlaSnapshot snapshot = slaService.evaluate(ticket, now);
             if (!ticket.updateSlaState(snapshot.state())) {

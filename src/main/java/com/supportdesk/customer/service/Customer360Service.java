@@ -184,7 +184,8 @@ public class Customer360Service
         return new CustomerTicketsDto(repeatCaller,
                 repeatCaller ? "Repeat caller: %d tickets in the last 20 days.".formatted(recent) : null,
                 tickets.stream().map(t -> new CustomerTicketRow(t.displayNumber(), t.getTitle(), t.getCategory().fullName(),
-                        t.getOrigin(), t.getStatus(), t.getPriority(), t.getSlaState(), t.getCreatedAt())).toList());
+                        t.getOrigin(), t.getStatus(), t.getPriority(), t.getSlaState(), t.getCreatedAt(),
+                        t.isTriage())).toList());
     }
 
     private List<CustomerActivity> activity(Customer c, Instant from, Instant to)

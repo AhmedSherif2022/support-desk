@@ -154,7 +154,8 @@ public final class Customer360Dtos
             @Schema(example = "TROUBLESHOOTING") TicketStatus status,
             @Schema(example = "HIGH") TicketPriority priority,
             @Schema(example = "AT_RISK") SlaState slaState,
-            @Schema(example = "2026-11-16T09:30:00Z") Instant createdAt)
+            @Schema(example = "2026-11-16T09:30:00Z") Instant createdAt,
+            @Schema(description = "E8-S1: waiting in Triage (not in the agent queue).", example = "false") boolean triage)
     {
     }
 }

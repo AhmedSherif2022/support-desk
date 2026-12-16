@@ -101,6 +101,10 @@ public class Ticket extends BaseEntity {
     @Column(nullable = false)
     private boolean errorCodeFromCategory;
 
+    /** E8-S1: opened from an error code with no rule; the Guide Admin classifies it before agents see it in the queue. */
+    @Column(nullable = false)
+    private boolean triage;
+
 
     public Ticket(Long ticketNumber, Customer customer, TicketCategory category, String title,
                   String description, TicketPriority priority, TicketOrigin origin, Platform platform,
@@ -206,6 +210,29 @@ public class Ticket extends BaseEntity {
     public String customerErrorCode()
     {
         return errorCodeFromCategory ? null : errorCode;
+    }
+
+    /** E8-S1: from now on this ticket waits in Triage: out of the agent queue, grouping, service health and SLA job. */
+    public void sendToTriage()
+    {
+        this.triage = true;
+    }
+
+    /**
+     * E8-S1: a rule now covers this ticket's error code: it takes the rule's category, issue and priority and joins the agent
+     * queue. The SLA starts again now, since agents could not see the ticket until this moment.
+     */
+    public void leaveTriage(TicketCategory newCategory, String newTitle, TicketPriority newPriority, Instant now,
+                            Instant newDueAt)
+    {
+        this.triage = false;
+        this.category = newCategory;
+        this.title = newTitle;
+        this.priority = newPriority;
+        this.slaStartedAt = now;
+        this.slaDueAt = newDueAt;
+        this.slaPausedAt = null;
+        this.slaState = SlaState.ON_TRACK;
     }
 
     public boolean isOpen()

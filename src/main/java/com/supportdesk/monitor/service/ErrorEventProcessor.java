@@ -33,15 +33,26 @@ public class ErrorEventProcessor
 
 
         Optional<ErrorRule> rule = ruleService.ruleFor(event.getErrorCode());
+        Optional<Ticket> open = autoTicketService.findOpenDuplicate(event, now);
+
+        // E8-S1: no rule → the ticket waits in Triage for the Guide Admin: not queued, not grouped, not escalated.
+        // A repeat of the same code for the same customer joins the open ticket like any duplicate.
         if (rule.isEmpty()) {
-            event.markProcessed(EventOutcome.UNKNOWN_CODE, null, now);
-            // TODO (E8-S1): create the ticket in Triage instead of skipping it.
+            if (open.isPresent()) {
+                autoTicketService.joinTimeline(open.get(), event);
+                event.markProcessed(EventOutcome.DUPLICATE, open.get(), now);
+                return EventOutcome.DUPLICATE;
+            }
+            Ticket triage = autoTicketService.createTriage(event, now);
+            event.markProcessed(EventOutcome.UNKNOWN_CODE, triage, now);
             return EventOutcome.UNKNOWN_CODE;
         }
 
 
-        Optional<Ticket> open = autoTicketService.findOpenDuplicate(event, now);
         if (open.isPresent()) {
+            if (open.get().isTriage()) {
+                autoTicketService.leaveTriage(open.get(), rule.get(), now);
+            }
             autoTicketService.joinTimeline(open.get(), event);
             event.markProcessed(EventOutcome.DUPLICATE, open.get(), now);
             return EventOutcome.DUPLICATE;
