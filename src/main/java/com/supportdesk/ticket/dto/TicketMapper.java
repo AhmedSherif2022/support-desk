@@ -24,7 +24,8 @@ public final class TicketMapper
                 t.getStatus(), t.getOrigin(), t.getPlatform(), t.getErrorCode(), t.getReference(),
                 name(t.getAssignedAgent()), sla.state(), t.getSlaDueAt(), availableSteps,
                 t.getReopenCount(), t.getCreatedAt(),
-                sla.percentUsed(), sla.label(), next, next == null ? null : next.label(), activeGuideRunId);
+                sla.percentUsed(), sla.label(), next, next == null ? null : next.label(), activeGuideRunId,
+                t.isTriage());
     }
 
     private static String name(User user)

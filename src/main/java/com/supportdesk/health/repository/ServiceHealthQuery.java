@@ -82,6 +82,7 @@ public class ServiceHealthQuery implements ServiceHealthSignals
                 from DetectedErrorEvent e
                 join e.ticket t
                 where t.origin = :origin
+                  and t.triage = false
                   and t.status not in :closed
                   and (t.priority = :critical or t.slaState = :breached)
                 """, Object[].class)

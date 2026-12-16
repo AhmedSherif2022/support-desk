@@ -71,6 +71,8 @@ public enum ErrorCode
     GUIDE_NOT_IN_REVIEW(HttpStatus.CONFLICT, "Only a version waiting for review can be approved; a scheduled one can only be sent back."),
     GUIDE_NOT_RETIRED(HttpStatus.CONFLICT, "Only a retired version can be rolled back to."),
     SELF_APPROVAL_BLOCKED(HttpStatus.FORBIDDEN, "You cannot approve a guide you wrote. Another reviewer has to."),
+    ERROR_RULE_EXISTS(HttpStatus.CONFLICT, "This error code already has a rule. Edit it instead."),
+    ERROR_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no rule for this error code."),
     REVIEW_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "Write a note saying what to change when you send a version back."),
     GUIDE_DRAFT_ALREADY_OPEN(HttpStatus.CONFLICT, "This guide already has a version being edited, reviewed or scheduled. Finish that one first."),
     GUIDE_TITLE_TAKEN(HttpStatus.CONFLICT, "A guide with this title already exists."),

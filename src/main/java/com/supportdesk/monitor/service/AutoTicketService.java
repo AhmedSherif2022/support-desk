@@ -30,11 +30,28 @@ public class AutoTicketService
 
     public Ticket create(DetectedErrorEvent event, ErrorRule rule, Instant now)
     {
-        String description = event.getMessage() == null || event.getMessage().isBlank()
+        return ticketService.createSystemTicket(event.getCustomer(), rule.getCategory(), rule.getIssue(),
+                description(event), rule.getPriority(), event.getPlatform(), event.getErrorCode(), now);
+    }
+
+    /** E8-S1: the code has a rule now, but this ticket reached Triage before it (a race with Map to a rule). */
+    public void leaveTriage(Ticket ticket, ErrorRule rule, Instant now)
+    {
+        ticketService.leaveTriage(ticket, rule.getCategory(), rule.getIssue(), rule.getPriority(), now);
+    }
+
+    /** E8-S1: no rule for the code yet; the Guide Admin maps it from Triage. */
+    public Ticket createTriage(DetectedErrorEvent event, Instant now)
+    {
+        return ticketService.createTriageTicket(event.getCustomer(), "Unknown error " + event.getErrorCode(),
+                description(event), event.getPlatform(), event.getErrorCode(), now);
+    }
+
+    private static String description(DetectedErrorEvent event)
+    {
+        return event.getMessage() == null || event.getMessage().isBlank()
                 ? "Detected by monitoring: " + event.getErrorCode()
                 : "Detected by monitoring: " + event.getMessage();
-        return ticketService.createSystemTicket(event.getCustomer(), rule.getCategory(), rule.getIssue(),
-                description, rule.getPriority(), event.getPlatform(), event.getErrorCode(), now);
     }
 
 

@@ -32,7 +32,10 @@ class SupportDeskApplicationTests
                 .andExpect(jsonPath("$.tags[*].name", containsInAnyOrder("Audit", "Auth", "Customers", "Tickets",
                         "Guides", "Guide runs", "Guide feedback", "Ticket review", "Monitor job", "Incidents",
                         "Incident settings", "Ticket categories (admin)", "Service health", "Service health settings",
-                        "Escalation to SRE","Azure DevOps webhook", "Guide library", "Guide validation", "Guide editor", "Guide preview", "Guide review")))
+                        "Escalation to SRE","Azure DevOps webhook", "Guide library", "Guide validation", "Guide editor", "Guide preview", "Guide review", "Triage", "Error rules")))
+                .andExpect(jsonPath("$.paths['/api/admin/error-rules'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/error-rules/{errorCode}'].put").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/triage'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/tickets/{number}/escalation'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/tickets/{number}/escalation'].get").exists())

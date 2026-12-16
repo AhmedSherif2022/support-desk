@@ -135,7 +135,10 @@ public final class TicketDtos
             @Schema(description = "The unfinished guide run on this ticket: reopen it after a reload with "
                     + "GET /api/guide-runs/{id}. Null when there is none, or when the ticket is not Troubleshooting "
                     + "(starting a guide then abandons the old run).", example = "17", types = {"integer", "null"})
-            Long activeGuideRunId)
+            Long activeGuideRunId,
+            @Schema(description = "E8-S1: opened from an error code with no rule; it waits for the Guide Admin and is not "
+                    + "in the agent queue. An agent who finds it can still work and escalate it.", example = "false")
+            boolean triage)
     {
         /** The same ticket without the customer's CIF and name: what a Reviewer gets (E1-S2). */
         public TicketDto withoutCustomer()
@@ -143,7 +146,7 @@ public final class TicketDtos
             return new TicketDto(id, number, title, description, null, null, category, categoryCode, priority,
                     status, origin, platform, errorCode, reference, assignedAgent, slaState, slaDueAt,
                     availableSteps, reopenCount, createdAt, slaPercentUsed, slaLabel, nextAction,
-                    nextActionLabel, activeGuideRunId);
+                    nextActionLabel, activeGuideRunId, triage);
         }
     }
 }

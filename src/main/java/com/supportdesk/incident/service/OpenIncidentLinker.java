@@ -63,7 +63,7 @@ public class OpenIncidentLinker
     public Optional<Incident> linkIfOpenIncident(Ticket ticket)
     {
         String code = incidentCodeOf(ticket);
-        if (code == null || ticket.getPlatform() == null || !ticket.isOpen()) {
+        if (code == null || ticket.getPlatform() == null || !ticket.isOpen() || ticket.isTriage()) {   // E8-S1: never grouped
             return Optional.empty();
         }
         Optional<Incident> open = incidentRepository.findByErrorCodeAndPlatformAndStatus(code, ticket.getPlatform(),

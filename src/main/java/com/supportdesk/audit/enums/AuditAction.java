@@ -35,7 +35,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- GUIDE_SELF_APPROVAL_BLOCKED: the author tried to approve their own version; refused and recorded\n"
         + "- GUIDE_SCHEDULED: a Reviewer approved the version to go live at a chosen time\n"
         + "- GUIDE_PUBLISHED: the version became live; the version it replaced was retired\n"
-        + "- GUIDE_ROLLED_BACK: a retired version was copied into a new draft to go through review again")
+        + "- GUIDE_ROLLED_BACK: a retired version was copied into a new draft to go through review again\n"
+        + "- ERROR_RULE_CREATED: the Guide Admin mapped an error code to a rule; its open triage tickets moved to the agent queue\n"
+        + "- ERROR_RULE_UPDATED: an error rule was edited, deactivated or turned back on")
 public enum AuditAction {
     ACCESS_DENIED,
     USER_LOGIN,
@@ -74,6 +76,8 @@ public enum AuditAction {
     GUIDE_SELF_APPROVAL_BLOCKED,
     GUIDE_SCHEDULED,
     GUIDE_PUBLISHED,
-    GUIDE_ROLLED_BACK
+    GUIDE_ROLLED_BACK,
+    ERROR_RULE_CREATED,
+    ERROR_RULE_UPDATED
 }
 

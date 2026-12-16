@@ -40,14 +40,31 @@ class ErrorEventProcessorTest
     }
 
     @Test
-    void unknownCodeMakesNoTicket()
+    void unknownCodeOpensATriageTicket_notQueuedNotEscalated()
     {
+        Ticket triage = mock(Ticket.class);
         when(ruleService.ruleFor("ERR_AUTH_503")).thenReturn(Optional.empty());
+        when(autoTicketService.findOpenDuplicate(event, NOW)).thenReturn(Optional.empty());
+        when(autoTicketService.createTriage(event, NOW)).thenReturn(triage);
 
         assertThat(processor.process(event)).isEqualTo(EventOutcome.UNKNOWN_CODE);
         assertThat(event.isProcessed()).isTrue();
-        assertThat(event.getTicket()).isNull();
+        assertThat(event.getTicket()).isSameAs(triage);
         verify(autoTicketService, never()).create(any(), any(), any());
+        verify(events, never()).publishEvent(any(AutoTicketCreatedEvent.class));   // no auto-escalation
+    }
+
+    @Test
+    void unknownCodeRepeatJoinsTheOpenTicket()
+    {
+        Ticket open = mock(Ticket.class);
+        when(ruleService.ruleFor("ERR_AUTH_503")).thenReturn(Optional.empty());
+        when(autoTicketService.findOpenDuplicate(event, NOW)).thenReturn(Optional.of(open));
+
+        assertThat(processor.process(event)).isEqualTo(EventOutcome.DUPLICATE);
+        assertThat(event.getTicket()).isSameAs(open);
+        verify(autoTicketService).joinTimeline(open, event);
+        verify(autoTicketService, never()).createTriage(any(), any());
     }
 
     @Test
@@ -75,6 +92,20 @@ class ErrorEventProcessorTest
         assertThat(processor.process(event)).isEqualTo(EventOutcome.CREATED);
         assertThat(event.getTicket()).isSameAs(created);
         verify(events).publishEvent(any(AutoTicketCreatedEvent.class));
+    }
+
+    @Test
+    void knownCodeJoiningATicketStillInTriageMovesItToTheQueue()
+    {
+        ErrorRule rule = mock(ErrorRule.class);
+        Ticket triage = mock(Ticket.class);
+        when(triage.isTriage()).thenReturn(true);
+        when(ruleService.ruleFor("ERR_AUTH_503")).thenReturn(Optional.of(rule));
+        when(autoTicketService.findOpenDuplicate(event, NOW)).thenReturn(Optional.of(triage));
+
+        assertThat(processor.process(event)).isEqualTo(EventOutcome.DUPLICATE);
+        verify(autoTicketService).leaveTriage(triage, rule, NOW);
+        verify(autoTicketService).joinTimeline(triage, event);
     }
 
     @Test

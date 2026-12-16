@@ -66,8 +66,10 @@ public class TicketQueryService
         QueueSort order = sort == null ? QueueSort.SLA : sort;
         Instant now = slaService.now();
         Predicate<Ticket> hasGuide = guideMatcher.loadAvailability();
-        // TODO (E8 triage): leave out tickets waiting for Guide Admin triage once that status exists.
-        List<Ticket> openTickets = tickets.findByStatusNotIn(CLOSED_STATUSES);
+        // E8-S1: tickets waiting in Triage are the Guide Admin's until a rule classifies them.
+        List<Ticket> openTickets = tickets.findByStatusNotIn(CLOSED_STATUSES).stream()
+                .filter(ticket -> !ticket.isTriage())
+                .toList();
         // E5-S6: a With SRE ticket that follows an incident is never offered Ask SRE for update.
         Set<Long> inIncident = incidentMembership.ticketsInIncidents(openTickets.stream()
                 .filter(ticket -> ticket.getStatus() == TicketStatus.WITH_SRE).map(Ticket::getId).toList());

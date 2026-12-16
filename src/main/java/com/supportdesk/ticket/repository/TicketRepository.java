@@ -5,6 +5,8 @@ import com.supportdesk.ticket.enums.TicketStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -55,6 +57,20 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
     List<Ticket> findByStatusNotIn(Collection<TicketStatus> closedStatuses);
 
     List<Ticket> findByStatusOrderByCreatedAtAsc(TicketStatus status);
+
+    /** E8-S1: open tickets waiting in Triage, oldest first, with their customer. */
+    @EntityGraph(attributePaths = {"customer"})
+    List<Ticket> findByTriageTrueAndStatusNotInOrderByCreatedAtAsc(Collection<TicketStatus> closedStatuses);
+
+    /** E8-S1: the open triage tickets of one error code, oldest first, locked: a rule is moving them to the queue. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Ticket> findByTriageTrueAndErrorCodeAndStatusNotInOrderByCreatedAtAsc(String errorCode,
+                                                                              Collection<TicketStatus> closedStatuses);
+
+    /** E8-S4: open tickets per error code, as [errorCode, count]. */
+    @Query("SELECT t.errorCode, COUNT(t) FROM Ticket t WHERE t.status NOT IN :closed AND t.errorCode IS NOT NULL "
+            + "GROUP BY t.errorCode")
+    List<Object[]> countOpenByErrorCode(@Param("closed") Collection<TicketStatus> closedStatuses);
 
 
     @Query(value = "SELECT nextval('ticket_number_seq')", nativeQuery = true)

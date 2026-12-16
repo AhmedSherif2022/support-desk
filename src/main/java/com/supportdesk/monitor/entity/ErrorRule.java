@@ -70,6 +70,12 @@ public class ErrorRule
     }
 
 
+    public void activate(Instant now)
+    {
+        this.active = true;
+        this.updatedAt = now;
+    }
+
     public void deactivate(Instant now)
     {
         this.active = false;

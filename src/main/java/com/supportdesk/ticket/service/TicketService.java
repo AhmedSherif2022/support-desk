@@ -139,6 +139,39 @@ public class TicketService
         return ticket;
     }
 
+    /**
+     * E8-S1: a ticket from an error code with no rule. It is filed under Unclassified / Unknown error and waits in
+     * Triage; TICKET_CREATED is still audited (the same event), and the incident linker leaves it alone.
+     */
+    public Ticket createTriageTicket(Customer customer, String title, String description, Platform platform,
+                                     String errorCode, Instant now)
+    {
+        TicketCategory category = categoryRepository.findByCodeIgnoreCase(TRIAGE_CATEGORY)
+                .orElseThrow(() -> new IllegalStateException("Category " + TRIAGE_CATEGORY + " is missing (V30)"));
+        TicketPriority priority = category.getDefaultPriority();
+        Ticket ticket = new Ticket(ticketRepository.nextTicketNumber(), customer, category, title,
+                description, priority, TicketOrigin.AUTO_CREATED, platform,
+                errorCode, null, null, now, slaService.dueAt(priority, now));
+        ticket.sendToTriage();
+        ticketRepository.save(ticket);
+
+        events.publishEvent(new TicketCreatedEvent(ticket.getId(), ticket.getTicketNumber(), customer.getId(), null));
+        return ticket;
+    }
+
+    /**
+     * E8-S1: a rule now covers this triage ticket's error code: it takes the rule's category, issue and priority, its
+     * SLA starts now, and it joins the agent queue.
+     */
+    public void leaveTriage(Ticket ticket, TicketCategory category, String title, TicketPriority priority, Instant now)
+    {
+        ticket.leaveTriage(category, title, priority, now, slaService.dueAt(priority, now));
+        ticketRepository.save(ticket);
+    }
+
+    /** The category triage tickets are filed under (V30; inactive, so agents never pick it). */
+    public static final String TRIAGE_CATEGORY = "UNKNOWN_ERROR";
+
 
     @Transactional(readOnly = true)
     public List<CategoryDto> categories()
