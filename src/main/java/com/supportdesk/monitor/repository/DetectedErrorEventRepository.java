@@ -46,6 +46,23 @@ public interface DetectedErrorEventRepository extends JpaRepository<DetectedErro
     @Query("SELECT e.errorCode, COUNT(e) FROM DetectedErrorEvent e WHERE e.occurredAt >= :since GROUP BY e.errorCode")
     List<Object[]> countByErrorCodeSince(@Param("since") Instant since);
 
+    /**
+     * E8-S2: error codes with rows since {@code since} that no LIVE guide lists, as [errorCode, count], most events
+     * first. A guide that only has the code on a draft or a version in review does not cover it.
+     */
+    @Query(value = """
+            SELECT e.error_code AS error_code, count(*) AS events
+            FROM detected_error_event e
+            WHERE e.occurred_at >= :since
+              AND NOT EXISTS (SELECT 1
+                              FROM guide_error_codes c
+                              JOIN guide_versions v ON v.guide_id = c.guide_id AND v.state = 'LIVE'
+                              WHERE c.error_code = e.error_code)
+            GROUP BY e.error_code
+            ORDER BY count(*) DESC, e.error_code
+            """, nativeQuery = true)
+    List<Object[]> countCodesWithoutLiveGuide(@Param("since") Instant since);
+
 
     /**
      * E6-S3: errors that may still form or join an incident — rows (CREATED, DUPLICATE, or UNKNOWN_CODE once a rule
