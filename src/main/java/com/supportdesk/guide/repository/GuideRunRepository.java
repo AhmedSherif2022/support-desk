@@ -58,4 +58,77 @@ public interface GuideRunRepository extends JpaRepository<GuideRun, Long>
             WHERE v.guide_id = :guideId AND s.started_at >= :since
             """, nativeQuery = true)
     long countRunsOfGuideSince(@Param("guideId") Long guideId, @Param("since") Instant since);
+
+    /**
+     * E8-S2: runs of every version of each guide started since {@code since}, with how they ended. A row is
+     * [guideId, guideTitle, runs, resolved, escalated, followUp, abandoned], most runs first. Only guides with a run in
+     * the window appear. A run is abandoned when it finished without an outcome, or when it is still open after the
+     * grace period: no completion and started before {@code activeCutoff}.
+     */
+    @Query(value = """
+            SELECT v.guide_id                                              AS guide_id,
+                   g.title                                                 AS guide_title,
+                   count(s.id)                                             AS runs,
+                   count(s.id) FILTER (WHERE s.outcome_type = 'RESOLVED')   AS resolved,
+                   count(s.id) FILTER (WHERE s.outcome_type = 'ESCALATE')   AS escalated,
+                   count(s.id) FILTER (WHERE s.outcome_type = 'FOLLOW_UP')  AS follow_up,
+                   count(s.id) FILTER (WHERE (s.completed_at IS NOT NULL AND s.outcome_type IS NULL)
+                                     OR (s.completed_at IS NULL AND s.started_at < :activeCutoff)) AS abandoned
+            FROM guide_versions v
+            JOIN guides g ON g.id = v.guide_id
+            JOIN troubleshooting_sessions s ON s.guide_version_id = v.id
+            WHERE s.started_at >= :since
+            GROUP BY v.guide_id, g.title
+            ORDER BY count(s.id) DESC, g.title
+            """, nativeQuery = true)
+    List<Object[]> analyticsByGuide(@Param("since") Instant since, @Param("activeCutoff") Instant activeCutoff);
+
+    /**
+     * E8-S2: where the abandoned and escalated runs of each guide stopped, per step. A row is
+     * [guideId, stepKey, question, abandoned, escalated, ended]. The step is replayed from the run's answers on the
+     * version it is pinned to: the step it is sitting on, or, for a run that escalated, the step whose answer led to
+     * the outcome; a run with no answer stopped on its tree's start step. The question is the one the agents saw.
+     */
+    @Query(value = """
+            WITH run_rows AS (
+                SELECT s.id,
+                       s.started_at,
+                       s.completed_at,
+                       s.outcome_type,
+                       v.guide_id,
+                       v.tree,
+                       (SELECT a.step_key FROM troubleshooting_answers a
+                        WHERE a.session_id = s.id ORDER BY a.position DESC LIMIT 1) AS last_step,
+                       (SELECT a.answer_key FROM troubleshooting_answers a
+                        WHERE a.session_id = s.id ORDER BY a.position DESC LIMIT 1) AS last_answer
+                FROM troubleshooting_sessions s
+                JOIN guide_versions v ON v.id = s.guide_version_id
+                WHERE s.started_at >= :since
+            ),
+            ended AS (
+                SELECT guide_id,
+                       tree,
+                       CASE
+                           WHEN outcome_type = 'ESCALATE' THEN last_step
+                           WHEN last_step IS NULL THEN tree->>'start'
+                           ELSE coalesce((SELECT answer->>'next'
+                                          FROM jsonb_array_elements(tree->'steps'->last_step->'answers') AS answer
+                                          WHERE answer->>'key' = last_answer), last_step)
+                       END AS step_key,
+                       (completed_at IS NOT NULL AND outcome_type IS NULL) AS abandoned_finished,
+                       (completed_at IS NULL AND started_at < :activeCutoff) AS abandoned_active,
+                       (outcome_type = 'ESCALATE') AS escalated
+                FROM run_rows
+            )
+            SELECT guide_id,
+                   step_key,
+                   max(tree->'steps'->step_key->>'question') AS question,
+                   count(*) FILTER (WHERE abandoned_finished OR abandoned_active) AS abandoned,
+                   count(*) FILTER (WHERE escalated) AS escalated,
+                   count(*) FILTER (WHERE abandoned_finished OR abandoned_active OR escalated) AS ended
+            FROM ended
+            WHERE step_key IS NOT NULL
+            GROUP BY guide_id, step_key
+            """, nativeQuery = true)
+    List<Object[]> stoppedStepsByGuide(@Param("since") Instant since, @Param("activeCutoff") Instant activeCutoff);
 }
