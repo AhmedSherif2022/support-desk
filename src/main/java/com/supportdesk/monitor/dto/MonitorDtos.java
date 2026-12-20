@@ -30,4 +30,20 @@ public final class MonitorDtos
                     run.getUnknownCodes(), run.getFailed(), run.getError());
         }
     }
+    @Schema(description = "E8-S4: every threshold that shapes how errors become tickets, in one place.")
+    public record MonitorSettingsDto(
+            @Schema(description = "Different customers needed before one incident is opened. Editable: "
+                    + "PUT /api/admin/incident-settings.", example = "5") int groupSize,
+            @Schema(description = "Errors must fall within this many minutes to be grouped. Editable: "
+                    + "PUT /api/admin/incident-settings.", example = "15") int groupWindowMinutes,
+            @Schema(description = "A repeat of the same code for the same customer within this many minutes joins "
+                    + "the open ticket. Set in application.yml (supportdesk.monitor.duplicate-window).",
+                    example = "1440") long duplicateWindowMinutes,
+            @Schema(description = "How often the scheduled job runs, in seconds. Set in application.yml "
+                    + "(supportdesk.monitor.interval).", example = "60") long jobIntervalSeconds,
+            @Schema(description = "Most error rows one run reads.", example = "100") int batchSize,
+            @Schema(description = "False when the scheduled job is switched off (Run job now still works).")
+            boolean jobEnabled)
+    {
+    }
 }

@@ -35,6 +35,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.supportdesk.monitor.dto.MonitorDtos.MonitorSettingsDto;
+import com.supportdesk.monitor.service.MonitorSettingsService;
 
 
 @WebMvcTest(MonitorController.class)
@@ -58,6 +60,9 @@ class MonitorControllerTest
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private MonitorSettingsService settingsService;
 
 
 
@@ -98,6 +103,28 @@ class MonitorControllerTest
         verify(runRepository).findAllByOrderByStartedAtDescIdDesc(any(Pageable.class));
     }
 
+    @Test
+    void guideAdminSeesTheThresholds() throws Exception
+    {
+        when(settingsService.current()).thenReturn(new MonitorSettingsDto(5, 15, 1440, 60, 100, true));
+
+        mockMvc.perform(get("/api/admin/monitor/settings").with(loggedInAs(Role.GUIDE_ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groupSize").value(5))
+                .andExpect(jsonPath("$.groupWindowMinutes").value(15))
+                .andExpect(jsonPath("$.duplicateWindowMinutes").value(1440))
+                .andExpect(jsonPath("$.jobIntervalSeconds").value(60))
+                .andExpect(jsonPath("$.jobEnabled").value(true));
+    }
+
+    @ParameterizedTest(name = "{0} cannot see the thresholds")
+    @EnumSource(value = Role.class, names = {"AGENT", "REVIEWER"})
+    void otherRolesCannotSeeTheThresholds(Role role) throws Exception
+    {
+        mockMvc.perform(get("/api/admin/monitor/settings").with(loggedInAs(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
 
 
 
