@@ -13,6 +13,8 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import com.supportdesk.monitor.dto.MonitorDtos.MonitorSettingsDto;
+
 @RequestMapping("/api/admin/monitor")
 @Tag(name = "Monitor job", description = "Guide Admin: run the monitor job and see its runs (E6-S1, E8-S4)")
 public interface MonitorApi
@@ -35,4 +37,15 @@ public interface MonitorApi
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: not a GUIDE_ADMIN",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     PageResponse<JobRunDto> runs(@ParameterObject @PageableDefault(size = 20) Pageable pageable);
+
+
+    @GetMapping("/settings")
+    @Operation(summary = "Thresholds that shape how errors become tickets",
+            description = "Group size and grouping window (editable through the incident settings), the duplicate "
+                    + "window, the job interval and batch size, and whether the scheduled job is on. The last "
+                    + "three are configuration and read-only (E8-S4).")
+    @ApiResponse(responseCode = "200", description = "The thresholds")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: not a GUIDE_ADMIN",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    MonitorSettingsDto settings();
 }
