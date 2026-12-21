@@ -1,0 +1,684 @@
+diff --git a/src/main/java/com/supportdesk/incident/event/IncidentCreatedEvent.java b/src/main/java/com/supportdesk/incident/event/IncidentCreatedEvent.java
+new file mode 100644
+index 0000000..f3ac1d3
+--- /dev/null
++++ b/src/main/java/com/supportdesk/incident/event/IncidentCreatedEvent.java
+@@ -0,0 +1,18 @@
++package com.supportdesk.incident.event;
++
++import com.supportdesk.customer.enums.Platform;
++
++/**
++ * E9-S2: a known incident started — the monitor grouped a burst of failures into a new incident, or an agent opened one
++ * by hand. Published inside the transaction that saves the incident, so a listener that runs after commit (E9-S2's
++ * notifications) is only told once the incident is really there.
++ *
++ * @param title                 the agent's title for a manual incident; null for one the monitor opened
++ * @param affectedCustomerCount the different customers it covers already
++ * @param causedById            the agent who opened it by hand; null when the monitor job did. They are never told
++ *                              about their own incident.
++ */
++public record IncidentCreatedEvent(Long incidentId, String errorCode, Platform platform, String service, String title,
++                                   int affectedCustomerCount, Long causedById)
++{
++}
+diff --git a/src/main/java/com/supportdesk/incident/service/IncidentGroupingService.java b/src/main/java/com/supportdesk/incident/service/IncidentGroupingService.java
+index 0f10adb..c8959aa 100644
+--- a/src/main/java/com/supportdesk/incident/service/IncidentGroupingService.java
++++ b/src/main/java/com/supportdesk/incident/service/IncidentGroupingService.java
+@@ -6,6 +6,7 @@ import com.supportdesk.health.enums.BankService;
+ import com.supportdesk.incident.entity.Incident;
+ import com.supportdesk.incident.entity.IncidentTicket;
+ import com.supportdesk.incident.enums.IncidentStatus;
++import com.supportdesk.incident.event.IncidentCreatedEvent;
+ import com.supportdesk.incident.repository.IncidentRepository;
+ import com.supportdesk.incident.repository.IncidentTicketRepository;
+ import com.supportdesk.monitor.entity.DetectedErrorEvent;
+@@ -16,6 +17,7 @@ import com.supportdesk.ticket.enums.TicketStatus;
+ import com.supportdesk.ticket.repository.TicketRepository;
+ import lombok.RequiredArgsConstructor;
+ import lombok.extern.slf4j.Slf4j;
++import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.jdbc.core.JdbcTemplate;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -84,6 +86,7 @@ public class IncidentGroupingService
+     private final AuditService auditService;
+     private final JdbcTemplate jdbc;
+     private final Clock clock;
++    private final ApplicationEventPublisher events;
+ 
+ 
+     /** @return how many tickets were linked to an incident in this pass */
+@@ -258,6 +261,9 @@ public class IncidentGroupingService
+         if (created) {
+             log.info("Incident {} opened for {} on {}: {} customers, {} tickets ({} from agents)", incident.getId(),
+                     incident.getErrorCode(), incident.getPlatform(), affected, tickets.size(), fromAgents);
++            // E9-S2: everyone hears that a known incident started. No user caused it: the monitor job found it.
++            events.publishEvent(new IncidentCreatedEvent(incident.getId(), incident.getErrorCode(),
++                    incident.getPlatform(), incident.getService(), incident.getTitle(), affected, null));
+         }
+         return tickets.size();
+     }
+diff --git a/src/main/java/com/supportdesk/incident/service/ManualIncidentService.java b/src/main/java/com/supportdesk/incident/service/ManualIncidentService.java
+index 6aadb42..b8e2fc9 100644
+--- a/src/main/java/com/supportdesk/incident/service/ManualIncidentService.java
++++ b/src/main/java/com/supportdesk/incident/service/ManualIncidentService.java
+@@ -13,6 +13,7 @@ import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
+ import com.supportdesk.incident.entity.Incident;
+ import com.supportdesk.incident.entity.IncidentTicket;
+ import com.supportdesk.incident.enums.IncidentStatus;
++import com.supportdesk.incident.event.IncidentCreatedEvent;
+ import com.supportdesk.incident.exception.IncidentNotFoundException;
+ import com.supportdesk.incident.repository.IncidentRepository;
+ import com.supportdesk.incident.repository.IncidentTicketRepository;
+@@ -25,6 +26,7 @@ import com.supportdesk.ticket.exception.TicketNotFoundException;
+ import com.supportdesk.ticket.repository.TicketRepository;
+ import lombok.RequiredArgsConstructor;
+ import lombok.extern.slf4j.Slf4j;
++import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.jdbc.core.JdbcTemplate;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -68,6 +70,7 @@ public class ManualIncidentService
+     private final AuditService auditService;
+     private final JdbcTemplate jdbc;
+     private final Clock clock;
++    private final ApplicationEventPublisher events;
+ 
+ 
+     @Transactional
+@@ -101,6 +104,10 @@ public class ManualIncidentService
+                 String.valueOf(incident.getId()), null, after);
+         log.info("Incident {} opened by hand by {} for {} on {} with {} tickets", incident.getId(),
+                 agent.getUsername(), errorCode, request.platform(), tickets.size());
++        // E9-S2: the other agents hear it; the agent who opened it already knows.
++        events.publishEvent(new IncidentCreatedEvent(incident.getId(), incident.getErrorCode(),
++                incident.getPlatform(), incident.getService(), incident.getTitle(),
++                incident.getAffectedCustomerCount(), agent.getId()));
+         return IncidentDto.from(incident, tickets.size());
+     }
+ 
+diff --git a/src/main/java/com/supportdesk/notification/listener/NotificationEventListener.java b/src/main/java/com/supportdesk/notification/listener/NotificationEventListener.java
+new file mode 100644
+index 0000000..b1996fb
+--- /dev/null
++++ b/src/main/java/com/supportdesk/notification/listener/NotificationEventListener.java
+@@ -0,0 +1,78 @@
++package com.supportdesk.notification.listener;
++
++import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
++import com.supportdesk.azure.event.SreResolvedEvent;
++import com.supportdesk.guide.event.GuidePublishedEvent;
++import com.supportdesk.incident.event.IncidentCreatedEvent;
++import com.supportdesk.notification.listener.NotificationRecipients.Delivery;
++import com.supportdesk.notification.service.NotificationService;
++import com.supportdesk.ticket.event.SlaAtRiskEvent;
++import com.supportdesk.ticket.event.SlaBreachedEvent;
++import lombok.RequiredArgsConstructor;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.event.TransactionPhase;
++import org.springframework.transaction.event.TransactionalEventListener;
++
++import java.util.Optional;
++
++/**
++ * E9-S2: tells agents what happened to their tickets.
++ * <p>
++ * Every listener runs after the change has committed, because a notification is not taken back when the change rolls
++ * back; {@link NotificationService} saves each one in a transaction of its own for the same reason. The words and the
++ * people are in {@link NotificationRecipients}: this class only connects Spring's events to it, one method per event.
++ */
++@Slf4j
++@Component
++@RequiredArgsConstructor
++public class NotificationEventListener
++{
++    private final NotificationRecipients recipients;
++    private final NotificationService notificationService;
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onWorkItemCreated(AzureWorkItemCreatedEvent event)
++    {
++        send(recipients.deliveryFor(event));
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onSreResolved(SreResolvedEvent event)
++    {
++        send(recipients.deliveryFor(event));
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onSlaAtRisk(SlaAtRiskEvent event)
++    {
++        send(recipients.deliveryFor(event));
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onSlaBreached(SlaBreachedEvent event)
++    {
++        send(recipients.deliveryFor(event));
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onIncidentCreated(IncidentCreatedEvent event)
++    {
++        send(recipients.deliveryFor(event));
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onGuidePublished(GuidePublishedEvent event)
++    {
++        send(recipients.deliveryFor(event));
++    }
++
++    private void send(Optional<Delivery> delivery)
++    {
++        if (delivery.isEmpty()) {
++            log.debug("No one to tell");
++            return;
++        }
++        notificationService.notifyUsers(delivery.get().recipients(), delivery.get().message());
++    }
++}
+diff --git a/src/main/java/com/supportdesk/notification/listener/NotificationRecipients.java b/src/main/java/com/supportdesk/notification/listener/NotificationRecipients.java
+new file mode 100644
+index 0000000..6503f12
+--- /dev/null
++++ b/src/main/java/com/supportdesk/notification/listener/NotificationRecipients.java
+@@ -0,0 +1,194 @@
++package com.supportdesk.notification.listener;
++
++import com.supportdesk.auth.entity.User;
++import com.supportdesk.auth.enums.Role;
++import com.supportdesk.auth.repository.UserRepository;
++import com.supportdesk.azure.entity.Escalation;
++import com.supportdesk.azure.enums.OutboxAggregate;
++import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
++import com.supportdesk.azure.event.SreResolvedEvent;
++import com.supportdesk.azure.repository.EscalationRepository;
++import com.supportdesk.guide.event.GuidePublishedEvent;
++import com.supportdesk.incident.event.IncidentCreatedEvent;
++import com.supportdesk.notification.dto.NotificationMessage;
++import com.supportdesk.notification.enums.NotificationType;
++import com.supportdesk.ticket.entity.Ticket;
++import com.supportdesk.ticket.event.SlaAtRiskEvent;
++import com.supportdesk.ticket.event.SlaBreachedEvent;
++import com.supportdesk.ticket.repository.TicketRepository;
++import lombok.RequiredArgsConstructor;
++import org.springframework.stereotype.Component;
++
++import java.util.List;
++import java.util.Optional;
++import java.util.function.BiFunction;
++
++/**
++ * E9-S2: the one place that says what each domain event tells an agent, and who hears it.
++ * <p>
++ * The table below is the whole mapping: one row per event, naming the notification type it becomes. Each row's method
++ * says who it goes to and takes the type from its row, so a row and the message it sends can never disagree. Adding an
++ * event is one row here and one method on {@link NotificationEventListener}; no other class holds a rule.
++ * <p>
++ * Two audiences:
++ * <ul>
++ *   <li><b>one ticket's agent</b> — the agent the ticket is assigned to, else the agent who escalated it to SRE.
++ *       Nobody when it has neither: an automatic ticket no agent has taken yet has no one to tell.</li>
++ *   <li><b>every active agent</b> — for the two events that are not about one ticket: a known incident starting, and a
++ *       guide going live. Inactive users, and the person who caused the event, are dropped by
++ *       {@link com.supportdesk.notification.service.NotificationService} itself.</li>
++ * </ul>
++ */
++@Component
++@RequiredArgsConstructor
++public class NotificationRecipients
++{
++    /** What to say, and to whom. */
++    public record Delivery(NotificationMessage message, List<Long> recipients)
++    {
++    }
++
++    /** One row of the table: the event, the type it becomes, and how to read the people it goes to. */
++    private record Rule<E>(Class<E> eventType, NotificationType type,
++                           BiFunction<E, NotificationType, Optional<Delivery>> delivery)
++    {
++    }
++
++    private final TicketRepository tickets;
++    private final EscalationRepository escalations;
++    private final UserRepository users;
++
++    /** E9-S2: event → notification type → who. Read it top to bottom. */
++    private final List<Rule<?>> rules = List.<Rule<?>>of(
++            rule(AzureWorkItemCreatedEvent.class, NotificationType.WORK_ITEM_CREATED, this::workItemCreated),
++            rule(SreResolvedEvent.class, NotificationType.SRE_RESOLVED, this::sreResolved),
++            rule(SlaAtRiskEvent.class, NotificationType.SLA_WARNING, this::slaAtRisk),
++            rule(SlaBreachedEvent.class, NotificationType.SLA_BREACHED, this::slaBreached),
++            rule(IncidentCreatedEvent.class, NotificationType.INCIDENT_STARTED, this::incidentCreated),
++            rule(GuidePublishedEvent.class, NotificationType.GUIDE_UPDATED, this::guidePublished));
++
++    /**
++     * What this event tells and to whom. Empty when it tells nobody: no rule for that event, a ticket with no agent,
++     * or no active agent to hear it.
++     */
++    public Optional<Delivery> deliveryFor(Object event)
++    {
++        return rules.stream()
++                .filter(rule -> rule.eventType().isInstance(event))
++                .findFirst()
++                .flatMap(rule -> deliver(rule, event))
++                .filter(delivery -> !delivery.recipients().isEmpty());
++    }
++
++    // ---- one ticket's agent ----
++
++    /**
++     * E5-S3: the ticket's Azure DevOps work item exists. An incident's work item is not a ticket's, and the incident
++     * starting has a notification of its own (INCIDENT_STARTED), so it tells nobody here.
++     */
++    private Optional<Delivery> workItemCreated(AzureWorkItemCreatedEvent event, NotificationType type)
++    {
++        if (event.aggregateType() != OutboxAggregate.TICKET) {
++            return Optional.empty();
++        }
++        return ticket(type, event.aggregateId(),
++                "Work item " + event.workItemId() + " created for #" + event.aggregateId(),
++                "Azure DevOps has it in state " + event.state() + ".");
++    }
++
++    /** E5-S4: SRE resolved the work item. The agent calls the customer and confirms the fix. */
++    private Optional<Delivery> sreResolved(SreResolvedEvent event, NotificationType type)
++    {
++        return ticket(type, event.ticketNumber(),
++                "SRE resolved #" + event.ticketNumber() + ": call the customer to confirm",
++                event.rcaSummary() == null
++                        ? "Work item " + event.workItemId() + " is Resolved in Azure DevOps."
++                        : event.rcaSummary());
++    }
++
++    /** E3-S3: the ticket crossed the warning line. */
++    private Optional<Delivery> slaAtRisk(SlaAtRiskEvent event, NotificationType type)
++    {
++        return ticket(type, event.ticketNumber(), "SLA warning on #" + event.ticketNumber(),
++                event.percentUsed() + "% of the SLA target is used.");
++    }
++
++    /** E3-S3: the ticket used up its SLA target. */
++    private Optional<Delivery> slaBreached(SlaBreachedEvent event, NotificationType type)
++    {
++        return ticket(type, event.ticketNumber(), "SLA breached on #" + event.ticketNumber(),
++                "The SLA target is used up (" + event.percentUsed() + "%).");
++    }
++
++    // ---- every active agent ----
++
++    /** E6-S3: a known incident started, whether the monitor grouped it or an agent opened it by hand. */
++    private Optional<Delivery> incidentCreated(IncidentCreatedEvent event, NotificationType type)
++    {
++        String what = event.title() == null ? event.errorCode() + " on " + event.platform() : event.title();
++        return agents(NotificationMessage
++                .forIncident(type, event.incidentId(), "Incident started: " + what,
++                        "Affected customers so far: " + event.affectedCustomerCount() + ".")
++                .causedBy(event.causedById()));
++    }
++
++    /**
++     * E7-S7: a new guide version went live. Only a Reviewer publishes a guide (or the job, which has no user), so no
++     * agent is ever the one who caused it.
++     */
++    private Optional<Delivery> guidePublished(GuidePublishedEvent event, NotificationType type)
++    {
++        return agents(NotificationMessage.forGuide(type, event.guideId(),
++                "Guide updated: " + event.title() + " v" + event.versionNumber(),
++                "The new version is live; agents see it from now on."));
++    }
++
++    // ---- who ----
++
++    /** Tells the ticket's agent, or nobody when the ticket is unknown or has no agent. */
++    private Optional<Delivery> ticket(NotificationType type, Long ticketNumber, String title, String body)
++    {
++        List<Long> agent = ticketAgent(ticketNumber);
++        return agent.isEmpty() ? Optional.empty()
++                : Optional.of(new Delivery(NotificationMessage.forTicket(type, ticketNumber, title, body), agent));
++    }
++
++    /** Tells every active agent; the service leaves out the one who caused the event. */
++    private Optional<Delivery> agents(NotificationMessage message)
++    {
++        List<Long> active = users.findActiveIdsByRole(Role.AGENT);
++        return active.isEmpty() ? Optional.empty() : Optional.of(new Delivery(message, active));
++    }
++
++    /**
++     * The agent who owns this ticket: the one it is assigned to, else the one who escalated it to SRE. Empty when the
++     * ticket does not exist, or has neither.
++     */
++    private List<Long> ticketAgent(Long ticketNumber)
++    {
++        Ticket ticket = tickets.findByTicketNumber(ticketNumber).orElse(null);
++        if (ticket == null) {
++            return List.of();
++        }
++        if (ticket.getAssignedAgent() != null) {
++            return List.of(ticket.getAssignedAgent().getId());
++        }
++        // A system escalation has no escalatedBy (E6-S4): then there is nobody to tell.
++        return escalations.findByTicketId(ticket.getId())
++                .map(Escalation::getEscalatedBy)
++                .map(User::getId)
++                .map(id -> List.of(id))
++                .orElse(List.of());
++    }
++
++    private static <E> Rule<E> rule(Class<E> eventType, NotificationType type,
++                                    BiFunction<E, NotificationType, Optional<Delivery>> delivery)
++    {
++        return new Rule<>(eventType, type, delivery);
++    }
++
++    private static <E> Optional<Delivery> deliver(Rule<E> rule, Object event)
++    {
++        return rule.delivery().apply(rule.eventType().cast(event), rule.type());
++    }
++}
+diff --git a/src/test/java/com/supportdesk/incident/service/IncidentGroupingServiceTest.java b/src/test/java/com/supportdesk/incident/service/IncidentGroupingServiceTest.java
+index 60ac962..49ff550 100644
+--- a/src/test/java/com/supportdesk/incident/service/IncidentGroupingServiceTest.java
++++ b/src/test/java/com/supportdesk/incident/service/IncidentGroupingServiceTest.java
+@@ -6,6 +6,7 @@ import com.supportdesk.customer.enums.Platform;
+ import com.supportdesk.incident.entity.Incident;
+ import com.supportdesk.incident.entity.IncidentTicket;
+ import com.supportdesk.incident.enums.IncidentStatus;
++import com.supportdesk.incident.event.IncidentCreatedEvent;
+ import com.supportdesk.incident.repository.IncidentRepository;
+ import com.supportdesk.incident.repository.IncidentTicketRepository;
+ import com.supportdesk.monitor.entity.DetectedErrorEvent;
+@@ -16,6 +17,7 @@ import com.supportdesk.ticket.repository.TicketRepository;
+ import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.ArgumentCaptor;
++import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.jdbc.core.JdbcTemplate;
+ 
+ import java.time.Clock;
+@@ -51,6 +53,7 @@ class IncidentGroupingServiceTest
+     private final IncidentSettingsService settings = mock(IncidentSettingsService.class);
+     private final AuditService auditService = mock(AuditService.class);
+     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
++    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+     private IncidentGroupingService service;
+ 
+     private final List<DetectedErrorEvent> candidates = new ArrayList<>();
+@@ -61,7 +64,7 @@ class IncidentGroupingServiceTest
+     {
+         service = new IncidentGroupingService(eventRepository, ticketRepository, incidentRepository,
+                 incidentTicketRepository, settings,
+-                auditService, jdbc, Clock.fixed(NOW, ZoneOffset.UTC));
++                auditService, jdbc, Clock.fixed(NOW, ZoneOffset.UTC), events);
+         when(settings.minAffectedCustomers()).thenReturn(5);
+         when(settings.groupingWindow()).thenReturn(Duration.ofMinutes(15));
+         when(eventRepository.findGroupingCandidates(anyCollection(), any(), any())).thenReturn(candidates);
+@@ -100,6 +103,14 @@ class IncidentGroupingServiceTest
+         tickets.forEach(t -> verify(t).raisePriorityToCritical());
+         assertThat(candidates).allMatch(e -> e.getOutcome() == EventOutcome.GROUPED);
+         verify(jdbc).execute(contains("pg_advisory_xact_lock"));
++
++        // E9-S2: the incident starting is announced once, with the numbers it opened with and no user behind it.
++        ArgumentCaptor<IncidentCreatedEvent> created = ArgumentCaptor.forClass(IncidentCreatedEvent.class);
++        verify(events, times(1)).publishEvent(created.capture());
++        assertThat(created.getValue().errorCode()).isEqualTo("ERR_AUTH_503");
++        assertThat(created.getValue().platform()).isEqualTo(Platform.MOBILE);
++        assertThat(created.getValue().affectedCustomerCount()).isEqualTo(5);
++        assertThat(created.getValue().causedById()).isNull();
+     }
+ 
+     @Test
+diff --git a/src/test/java/com/supportdesk/notification/NotificationEventListenerIntegrationTest.java b/src/test/java/com/supportdesk/notification/NotificationEventListenerIntegrationTest.java
+new file mode 100644
+index 0000000..3bc5c16
+--- /dev/null
++++ b/src/test/java/com/supportdesk/notification/NotificationEventListenerIntegrationTest.java
+@@ -0,0 +1,241 @@
++package com.supportdesk.notification;
++
++import com.jayway.jsonpath.JsonPath;
++import com.supportdesk.auth.entity.User;
++import com.supportdesk.auth.enums.Role;
++import com.supportdesk.auth.repository.UserRepository;
++import com.supportdesk.auth.service.JwtService;
++import com.supportdesk.azure.enums.OutboxAggregate;
++import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
++import com.supportdesk.azure.event.SreResolvedEvent;
++import com.supportdesk.guide.event.GuidePublishedEvent;
++import com.supportdesk.ticket.event.SlaAtRiskEvent;
++import com.supportdesk.ticket.event.SlaBreachedEvent;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.http.HttpHeaders;
++import org.springframework.http.MediaType;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.transaction.support.TransactionTemplate;
++
++import java.time.Instant;
++import java.util.List;
++import java.util.UUID;
++import java.util.concurrent.ThreadLocalRandom;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++/**
++ * E9-S2 against the real database: each domain event becomes a notification for the right agent, and only after the
++ * change it describes has committed. Every test publishes its events inside a transaction, the way the real publishers
++ * do, so a listener that ran too early would be caught here.
++ */
++@SpringBootTest(properties = "supportdesk.monitor.enabled=false")
++@AutoConfigureMockMvc
++class NotificationEventListenerIntegrationTest
++{
++    /** A guide id no seeded or published guide can have, so another test's publish cannot land in these rows. */
++    private static final long UNUSED_GUIDE = 987_654L;
++
++    @Autowired private MockMvc mockMvc;
++    @Autowired private JwtService jwtService;
++    @Autowired private UserRepository userRepository;
++    @Autowired private ApplicationEventPublisher events;
++    @Autowired private TransactionTemplate transaction;
++    @Autowired private JdbcTemplate jdbc;
++
++    private User agent;
++    private String token;
++
++    @BeforeEach
++    void setUp()
++    {
++        agent = newUser();
++        token = "Bearer " + jwtService.generateToken(agent).token();
++    }
++
++
++    @Test
++    void everyEventAboutOneTicketReachesTheAgentItIsAssignedTo() throws Exception
++    {
++        long number = openTicket();
++        long ticketId = ticketId(number);
++
++        publish(new AzureWorkItemCreatedEvent(OutboxAggregate.TICKET, number, "esc-1", 2045L, "New", 1));
++        publish(new SreResolvedEvent(number, 2045L, "Expired certificate on the login service was renewed."));
++        publish(new SlaAtRiskEvent(ticketId, number, 80, Instant.now()));
++        publish(new SlaBreachedEvent(ticketId, number, 100, Instant.now()));
++
++        assertThat(typesFor(agent, number))
++                .containsExactly("WORK_ITEM_CREATED", "SRE_RESOLVED", "SLA_WARNING", "SLA_BREACHED");
++        // The message opens the ticket, and the RCA SRE wrote is the body.
++        assertThat(jdbc.queryForList("SELECT title FROM notifications WHERE ticket_number = ? ORDER BY id",
++                String.class, number)).containsExactly(
++                "Work item 2045 created for #" + number,
++                "SRE resolved #" + number + ": call the customer to confirm",
++                "SLA warning on #" + number,
++                "SLA breached on #" + number);
++        assertThat(jdbc.queryForObject("SELECT body FROM notifications WHERE ticket_number = ? AND type = 'SRE_RESOLVED'",
++                String.class, number)).isEqualTo("Expired certificate on the login service was renewed.");
++    }
++
++    @Test
++    void nothingIsWrittenBeforeTheChangeCommits() throws Exception
++    {
++        long number = openTicket();
++
++        transaction.executeWithoutResult(tx -> {
++            events.publishEvent(new SlaBreachedEvent(ticketId(number), number, 100, Instant.now()));
++            assertThat(notifications(number)).isZero();        // still inside: the listener waits for the commit
++        });
++
++        assertThat(notifications(number)).isEqualTo(1);
++    }
++
++    @Test
++    void anIncidentsWorkItemIsNotATicketsOwnEvent() throws Exception
++    {
++        long number = openTicket();
++
++        publish(new AzureWorkItemCreatedEvent(OutboxAggregate.INCIDENT, number, "inc-1", 3001L, "New", 1));
++
++        assertThat(notifications(number)).isZero();
++    }
++
++    @Test
++    void whenNoOneIsAssignedTheAgentWhoEscalatedIsTold() throws Exception
++    {
++        long number = openTicket();
++        long ticketId = ticketId(number);
++        User escalator = newUser();
++        jdbc.update("UPDATE tickets SET assigned_agent_id = NULL WHERE id = ?", ticketId);
++        jdbc.update("INSERT INTO escalation (ticket_id, reason, urgency, escalated_by_id, escalated_at, sync_status, "
++                        + "created_at, updated_at) VALUES (?, 'SRE should look at this', 'HIGH', ?, now(), 'PENDING', "
++                        + "now(), now())", ticketId, escalator.getId());
++
++        publish(new SlaBreachedEvent(ticketId, number, 100, Instant.now()));
++
++        assertThat(typesFor(escalator, number)).containsExactly("SLA_BREACHED");
++        assertThat(notificationsFor(agent, number)).isZero();
++    }
++
++    @Test
++    void aTicketWithNoAgentAndNoEscalationTellsNobody() throws Exception
++    {
++        long number = openTicket();
++        jdbc.update("UPDATE tickets SET assigned_agent_id = NULL WHERE ticket_number = ?", number);
++
++        publish(new SlaAtRiskEvent(ticketId(number), number, 80, Instant.now()));
++
++        assertThat(notifications(number)).isZero();
++    }
++
++    @Test
++    void aGuideGoingLiveTellsEveryAgent()
++    {
++        publish(new GuidePublishedEvent(UNUSED_GUIDE, "Reset the PIN", 2, Instant.now()));
++
++        assertThat(jdbc.queryForList("SELECT type FROM notifications WHERE recipient_id = ? AND guide_id = ?",
++                String.class, agent.getId(), UNUSED_GUIDE)).containsExactly("GUIDE_UPDATED");
++    }
++
++    @Test
++    void aManualIncidentTellsTheOtherAgentsButNotTheOneWhoOpenedIt() throws Exception
++    {
++        String code = "E9N_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
++        jdbc.update("INSERT INTO error_rule (error_code, category_id, issue, priority, auto_escalate, active, "
++                + "created_at, updated_at) SELECT ?, id, 'E9 notification test', 'HIGH', FALSE, TRUE, now(), now() "
++                + "FROM ticket_categories WHERE code = 'LOGIN_FAILED'", code);
++        User other = newUser();
++
++        String created = mockMvc.perform(post("/api/incidents").header(HttpHeaders.AUTHORIZATION, token)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"title\":\"Mobile login down\",\"errorCode\":\"" + code + "\","
++                                + "\"platform\":\"MOBILE\",\"service\":\"auth\",\"ticketNumbers\":[]}"))
++                .andExpect(status().isCreated())
++                .andReturn().getResponse().getContentAsString();
++        long incidentId = JsonPath.<Number>read(created, "$.id").longValue();
++
++        assertThat(incidentTypesFor(other, incidentId)).containsExactly("INCIDENT_STARTED");
++        assertThat(incidentTypesFor(agent, incidentId)).isEmpty();
++    }
++
++    // ---- helpers ----
++
++    /** Publishes the way the real publishers do: inside the transaction that changes the data. */
++    private void publish(Object event)
++    {
++        transaction.executeWithoutResult(tx -> events.publishEvent(event));
++    }
++
++    private long notifications(long ticketNumber)
++    {
++        return jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE ticket_number = ?", Long.class, ticketNumber);
++    }
++
++    private long notificationsFor(User user, long ticketNumber)
++    {
++        return jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE recipient_id = ? AND ticket_number = ?",
++                Long.class, user.getId(), ticketNumber);
++    }
++
++    private List<String> typesFor(User user, long ticketNumber)
++    {
++        return jdbc.queryForList("SELECT type FROM notifications WHERE recipient_id = ? AND ticket_number = ? ORDER BY id",
++                String.class, user.getId(), ticketNumber);
++    }
++
++    private List<String> incidentTypesFor(User user, long incidentId)
++    {
++        return jdbc.queryForList("SELECT type FROM notifications WHERE recipient_id = ? AND incident_id = ? ORDER BY id",
++                String.class, user.getId(), incidentId);
++    }
++
++    private long ticketId(long ticketNumber)
++    {
++        return jdbc.queryForObject("SELECT id FROM tickets WHERE ticket_number = ?", Long.class, ticketNumber);
++    }
++
++    /** A new customer with a verified call and one open ticket, opened by this test's agent: so it is assigned to them. */
++    private long openTicket() throws Exception
++    {
++        String number = String.valueOf(ThreadLocalRandom.current().nextInt(700_000, 799_999));
++        String mobile = String.format("+2094%08d", ThreadLocalRandom.current().nextInt(100_000_000));
++        String nid = String.format("%014d", ThreadLocalRandom.current().nextLong(10_000_000_000_000L, 99_999_999_999_999L));
++        jdbc.update("INSERT INTO customers (cif, full_name, national_id, mobile, date_of_birth, segment, "
++                        + "preferred_language, created_at, updated_at) VALUES (?, 'Notification Test', ?, ?, "
++                        + "'1990-01-01', 'RETAIL', 'EN', now(), now())", "CIF-" + number, nid, mobile);
++        mockMvc.perform(post("/api/customers/" + number + "/verify").header(HttpHeaders.AUTHORIZATION, token)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"passedChecks\":[\"DATE_OF_BIRTH\",\"MOBILE_ON_FILE\"]}"))
++                .andExpect(status().isOk());
++        mockMvc.perform(post("/api/tickets").header(HttpHeaders.AUTHORIZATION, token)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("{\"cif\":\"CIF-" + number + "\",\"categoryCode\":\"LOGIN_FAILED\","
++                                + "\"priority\":\"MEDIUM\",\"title\":\"Cannot log in\","
++                                + "\"description\":\"Customer cannot log in like other callers today.\","
++                                + "\"platform\":\"MOBILE\"}"))
++                .andExpect(status().is2xxSuccessful());
++        return jdbc.queryForObject("SELECT ticket_number FROM tickets WHERE customer_id = "
++                + "(SELECT id FROM customers WHERE cif = ?)", Long.class, "CIF-" + number);
++    }
++
++    private User newUser()
++    {
++        StringBuilder letters = new StringBuilder();
++        for (int i = 0; i < 10; i++) {
++            letters.append((char) ('a' + ThreadLocalRandom.current().nextInt(26)));
++        }
++        String username = "listener." + letters;
++        String mobile = String.format("+2094%08d", ThreadLocalRandom.current().nextInt(100_000_000));
++        return userRepository.save(new User(username, "$2a$10$unused", "E9 Notification Test",
++                username + "@test.local", mobile, Role.AGENT));
++    }
++}

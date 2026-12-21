@@ -13,6 +13,7 @@ import com.supportdesk.incident.dto.IncidentDtos.IncidentTicketDto;
 import com.supportdesk.incident.entity.Incident;
 import com.supportdesk.incident.entity.IncidentTicket;
 import com.supportdesk.incident.enums.IncidentStatus;
+import com.supportdesk.incident.event.IncidentCreatedEvent;
 import com.supportdesk.incident.exception.IncidentNotFoundException;
 import com.supportdesk.incident.repository.IncidentRepository;
 import com.supportdesk.incident.repository.IncidentTicketRepository;
@@ -25,6 +26,7 @@ import com.supportdesk.ticket.exception.TicketNotFoundException;
 import com.supportdesk.ticket.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,6 +70,7 @@ public class ManualIncidentService
     private final AuditService auditService;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
 
     @Transactional
@@ -101,6 +104,10 @@ public class ManualIncidentService
                 String.valueOf(incident.getId()), null, after);
         log.info("Incident {} opened by hand by {} for {} on {} with {} tickets", incident.getId(),
                 agent.getUsername(), errorCode, request.platform(), tickets.size());
+        // E9-S2: the other agents hear it; the agent who opened it already knows.
+        events.publishEvent(new IncidentCreatedEvent(incident.getId(), incident.getErrorCode(),
+                incident.getPlatform(), incident.getService(), incident.getTitle(),
+                incident.getAffectedCustomerCount(), agent.getId()));
         return IncidentDto.from(incident, tickets.size());
     }
 

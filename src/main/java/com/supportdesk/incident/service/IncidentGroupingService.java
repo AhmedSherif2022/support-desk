@@ -6,6 +6,7 @@ import com.supportdesk.health.enums.BankService;
 import com.supportdesk.incident.entity.Incident;
 import com.supportdesk.incident.entity.IncidentTicket;
 import com.supportdesk.incident.enums.IncidentStatus;
+import com.supportdesk.incident.event.IncidentCreatedEvent;
 import com.supportdesk.incident.repository.IncidentRepository;
 import com.supportdesk.incident.repository.IncidentTicketRepository;
 import com.supportdesk.monitor.entity.DetectedErrorEvent;
@@ -16,6 +17,7 @@ import com.supportdesk.ticket.enums.TicketStatus;
 import com.supportdesk.ticket.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,6 +86,7 @@ public class IncidentGroupingService
     private final AuditService auditService;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
 
     /** @return how many tickets were linked to an incident in this pass */
@@ -258,6 +261,9 @@ public class IncidentGroupingService
         if (created) {
             log.info("Incident {} opened for {} on {}: {} customers, {} tickets ({} from agents)", incident.getId(),
                     incident.getErrorCode(), incident.getPlatform(), affected, tickets.size(), fromAgents);
+            // E9-S2: everyone hears that a known incident started. No user caused it: the monitor job found it.
+            events.publishEvent(new IncidentCreatedEvent(incident.getId(), incident.getErrorCode(),
+                    incident.getPlatform(), incident.getService(), incident.getTitle(), affected, null));
         }
         return tickets.size();
     }
