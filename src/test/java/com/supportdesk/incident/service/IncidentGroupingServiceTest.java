@@ -6,6 +6,7 @@ import com.supportdesk.customer.enums.Platform;
 import com.supportdesk.incident.entity.Incident;
 import com.supportdesk.incident.entity.IncidentTicket;
 import com.supportdesk.incident.enums.IncidentStatus;
+import com.supportdesk.incident.event.IncidentCreatedEvent;
 import com.supportdesk.incident.repository.IncidentRepository;
 import com.supportdesk.incident.repository.IncidentTicketRepository;
 import com.supportdesk.monitor.entity.DetectedErrorEvent;
@@ -16,6 +17,7 @@ import com.supportdesk.ticket.repository.TicketRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Clock;
@@ -51,6 +53,7 @@ class IncidentGroupingServiceTest
     private final IncidentSettingsService settings = mock(IncidentSettingsService.class);
     private final AuditService auditService = mock(AuditService.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private IncidentGroupingService service;
 
     private final List<DetectedErrorEvent> candidates = new ArrayList<>();
@@ -61,7 +64,7 @@ class IncidentGroupingServiceTest
     {
         service = new IncidentGroupingService(eventRepository, ticketRepository, incidentRepository,
                 incidentTicketRepository, settings,
-                auditService, jdbc, Clock.fixed(NOW, ZoneOffset.UTC));
+                auditService, jdbc, Clock.fixed(NOW, ZoneOffset.UTC), events);
         when(settings.minAffectedCustomers()).thenReturn(5);
         when(settings.groupingWindow()).thenReturn(Duration.ofMinutes(15));
         when(eventRepository.findGroupingCandidates(anyCollection(), any(), any())).thenReturn(candidates);
@@ -100,6 +103,14 @@ class IncidentGroupingServiceTest
         tickets.forEach(t -> verify(t).raisePriorityToCritical());
         assertThat(candidates).allMatch(e -> e.getOutcome() == EventOutcome.GROUPED);
         verify(jdbc).execute(contains("pg_advisory_xact_lock"));
+
+        // E9-S2: the incident starting is announced once, with the numbers it opened with and no user behind it.
+        ArgumentCaptor<IncidentCreatedEvent> created = ArgumentCaptor.forClass(IncidentCreatedEvent.class);
+        verify(events, times(1)).publishEvent(created.capture());
+        assertThat(created.getValue().errorCode()).isEqualTo("ERR_AUTH_503");
+        assertThat(created.getValue().platform()).isEqualTo(Platform.MOBILE);
+        assertThat(created.getValue().affectedCustomerCount()).isEqualTo(5);
+        assertThat(created.getValue().causedById()).isNull();
     }
 
     @Test
