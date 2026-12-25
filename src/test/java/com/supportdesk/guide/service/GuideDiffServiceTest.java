@@ -69,6 +69,29 @@ class GuideDiffServiceTest
         assertThat(changes.get(2).before()).isEqualTo("Did restarting the app help?");
     }
 
+    /** E10-S4: a Reviewer must see a change that touches only the Arabic. */
+    @Test
+    void arabicOnlyEditsAreShownToTheReviewer()
+    {
+        Step q1 = live().steps().get("q1");
+        Answer yes = q1.answer("yes").orElseThrow();
+        Map<String, Step> steps = new HashMap<>(live().steps());
+        steps.put("q1", new Step(q1.question(), List.of(
+                new Answer(yes.key(), yes.label(), yes.next(), yes.outcome(), "نعم"), q1.answer("no").orElseThrow()),
+                List.of(new Hint("ERR_AUTH_503", "no", hint().text(), "إصدار قديم")), "هل التطبيق محدث؟"));
+        Map<String, Outcome> outcomes = new HashMap<>(live().outcomes());
+        outcomes.put("fixed", new Outcome(FIXED.type(), FIXED.result(), FIXED.customerScript(), "تم", "سعداء بذلك"));
+
+        List<GuideChange> changes = GuideDiffService.changes(live(), tree("q1", steps, outcomes));
+
+        assertThat(changes).hasSize(4);
+        assertThat(changes.get(0).after()).isEqualTo("هل التطبيق محدث؟");
+        assertThat(changes.get(1).after()).isEqualTo("نعم");
+        assertThat(changes.get(2).after()).contains("إصدار قديم");
+        assertThat(changes.get(3).message()).contains("Arabic result, Arabic customer script");
+        assertThat(changes.get(3).after()).contains("سعداء بذلك");
+    }
+
     @Test
     void aNewQuestionTextALabelAndHintsAreRewordings()
     {

@@ -23,7 +23,10 @@ public class MonitorJob
     public void scheduledRun()
     {
         if (props.enabled()) {
-            run(JobTrigger.SCHEDULE);
+            MonitorJobRun run = run(JobTrigger.SCHEDULE);
+            if (run.getError() != null) {                   // run() saved the error; GET /health must see it too
+                throw new IllegalStateException("Monitor job run " + run.getId() + " failed");
+            }
         }
     }
 

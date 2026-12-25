@@ -25,6 +25,7 @@ public class JobSchedules implements SchedulingConfigurer
     private final OutboxWorker outboxWorker;
     private final ReconciliationJob reconciliationJob;
     private final ScheduledPublishJob publishJob;
+    private final JobStatusRegistry jobStatus;
     private final Duration monitorInterval;
     private final Duration slaInterval;
     private final Duration outboxInterval;
@@ -32,7 +33,7 @@ public class JobSchedules implements SchedulingConfigurer
     private final Duration publishInterval;
 
     public JobSchedules(MonitorJob monitorJob, SlaScheduler slaScheduler, OutboxWorker outboxWorker,
-                        ReconciliationJob reconciliationJob, ScheduledPublishJob publishJob,
+                        ReconciliationJob reconciliationJob, ScheduledPublishJob publishJob, JobStatusRegistry jobStatus,
                         @Value("${supportdesk.monitor.interval:1m}") Duration monitorInterval,
                         @Value("${supportdesk.tickets.sla.refresh-interval:1m}") Duration slaInterval,
                         @Value("${supportdesk.azure.outbox.poll-interval:15s}") Duration outboxInterval,
@@ -44,6 +45,7 @@ public class JobSchedules implements SchedulingConfigurer
         this.outboxWorker = outboxWorker;
         this.reconciliationJob = reconciliationJob;
         this.publishJob = publishJob;
+        this.jobStatus = jobStatus;
         this.monitorInterval = monitorInterval;
         this.slaInterval = slaInterval;
         this.outboxInterval = outboxInterval;
@@ -54,10 +56,15 @@ public class JobSchedules implements SchedulingConfigurer
     @Override
     public void configureTasks(ScheduledTaskRegistrar registrar)
     {
-        registrar.addTriggerTask(monitorJob::scheduledRun, new AlignedTrigger(monitorInterval));
-        registrar.addTriggerTask(slaScheduler::refreshOpenTickets, new AlignedTrigger(slaInterval));
-        registrar.addTriggerTask(outboxWorker::scheduledRun, new AlignedTrigger(outboxInterval));
-        registrar.addTriggerTask(reconciliationJob::run, new AlignedTrigger(reconciliationInterval));
-        registrar.addTriggerTask(publishJob::scheduledRun, new AlignedTrigger(publishInterval));
+        add(registrar, "error-monitor", monitorInterval, monitorJob::scheduledRun);
+        add(registrar, "sla-refresh", slaInterval, slaScheduler::refreshOpenTickets);
+        add(registrar, "azure-outbox", outboxInterval, outboxWorker::scheduledRun);
+        add(registrar, "azure-reconciliation", reconciliationInterval, reconciliationJob::run);
+        add(registrar, "guide-publish", publishInterval, publishJob::scheduledRun);
+    }
+
+    private void add(ScheduledTaskRegistrar registrar, String name, Duration interval, Runnable job)
+    {
+        registrar.addTriggerTask(jobStatus.tracked(name, interval, job), new AlignedTrigger(interval));
     }
 }

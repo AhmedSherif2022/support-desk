@@ -15,6 +15,7 @@ import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
 import com.supportdesk.azure.repository.AzureOutboxRepository;
 import com.supportdesk.azure.repository.EscalationRepository;
 import com.supportdesk.azure.service.AzureOutboxService.CommentPayload;
+import com.supportdesk.common.web.CorrelationId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,7 +54,7 @@ public class OutboxMessageProcessor
     {
         return Boolean.TRUE.equals(transactions.execute(status -> {
             Optional<AzureOutboxMessage> next = outboxRepository.lockNextDue(clock.instant());
-            next.ifPresent(this::send);
+            next.ifPresent(message -> CorrelationId.runWith(message.getCorrelationId(), () -> send(message)));
             return next.isPresent();
         }));
     }

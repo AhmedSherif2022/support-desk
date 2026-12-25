@@ -56,6 +56,9 @@ class GuideTreeValidatorTest
         assertThat(validate(VALID.replace("Update the app.", "s".repeat(1985)))).isEmpty();
         assertThat(validate(VALID.replace("Update the app.", "s".repeat(1986)))).extracting(GuideProblem::type)
                 .containsExactly(GuideProblemType.TOO_LONG);
+        assertThat(validate(VALID.replace("\"customerScript\": \"Update the app.\"",
+                "\"customerScript\": \"Update the app.\", \"customerScriptAr\": \"" + "س".repeat(1986) + "\"")))
+                .extracting(GuideProblem::type).containsExactly(GuideProblemType.TOO_LONG);
         assertThat(validate(VALID.replace("Update the app.", " "))).extracting(GuideProblem::type)
                 .containsExactly(GuideProblemType.EMPTY_OUTCOME);
     }

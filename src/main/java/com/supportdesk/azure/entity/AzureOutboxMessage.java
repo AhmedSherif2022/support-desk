@@ -4,6 +4,7 @@ import com.supportdesk.azure.enums.OutboxAggregate;
 import com.supportdesk.azure.enums.OutboxOperation;
 import com.supportdesk.azure.enums.OutboxStatus;
 import com.supportdesk.common.entity.BaseEntity;
+import com.supportdesk.common.web.CorrelationId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -59,6 +60,9 @@ public class AzureOutboxMessage extends BaseEntity
 
     private Instant sentAt;
 
+    @Column(length = 36)
+    private String correlationId;                        // of the request or job run that queued it (E10-S2)
+
     public AzureOutboxMessage(OutboxAggregate aggregateType, Long aggregateId, String idempotencyKey,
                               OutboxOperation operation, String payload, Instant now)
     {
@@ -68,6 +72,7 @@ public class AzureOutboxMessage extends BaseEntity
         this.operation = operation;
         this.payload = payload;
         this.nextAttemptAt = now;                        // due straight away
+        this.correlationId = CorrelationId.current();
     }
 
     public void markSent(Long workItemId, Instant now)

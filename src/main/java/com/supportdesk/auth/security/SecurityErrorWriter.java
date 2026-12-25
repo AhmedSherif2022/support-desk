@@ -3,6 +3,7 @@ package com.supportdesk.auth.security;
 import com.supportdesk.audit.event.AccessDeniedEvent;
 import com.supportdesk.auth.enums.Role;
 import com.supportdesk.common.enums.ErrorCode;
+import com.supportdesk.common.web.CorrelationId;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -96,6 +97,7 @@ public final class SecurityErrorWriter implements AuthenticationEntryPoint, Acce
     private static void write(HttpServletResponse response,
                               ErrorCode errorCode,
                               String path) throws IOException {
+        String correlationId = CorrelationId.current();
         response.setStatus(errorCode.getStatus().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
@@ -103,7 +105,9 @@ public final class SecurityErrorWriter implements AuthenticationEntryPoint, Acce
                 + "\"message\":\"" + errorCode.getMessage() + "\","
                 + "\"fieldErrors\":{},"
                 + "\"path\":\"" + escape(path) + "\","
-                + "\"timestamp\":\"" + Instant.now() + "\"}");
+                + "\"timestamp\":\"" + Instant.now() + "\""
+                + (correlationId == null ? "" : ",\"correlationId\":\"" + correlationId + "\"")
+                + "}");
     }
 
     private static String escape(String value) {

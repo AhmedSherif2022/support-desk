@@ -7,6 +7,7 @@ import com.supportdesk.azure.entity.AzureOutboxMessage;
 import com.supportdesk.azure.enums.OutboxAggregate;
 import com.supportdesk.azure.enums.OutboxOperation;
 import com.supportdesk.azure.repository.AzureOutboxRepository;
+import com.supportdesk.common.web.CorrelationId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,7 +37,8 @@ public class AzureOutboxService
     {
         return outboxRepository.findByIdempotencyKey(request.idempotencyKey())
                 .orElseGet(() -> outboxRepository.save(new AzureOutboxMessage(aggregate, aggregateId,
-                        request.idempotencyKey(), OutboxOperation.CREATE_WORK_ITEM, json(request), clock.instant())));
+                        request.idempotencyKey(), OutboxOperation.CREATE_WORK_ITEM, json(withCorrelationId(request)),
+                        clock.instant())));
     }
 
     /**
@@ -49,6 +51,14 @@ public class AzureOutboxService
         String key = aggregate + "-" + aggregateId + "-COMMENT-" + UUID.randomUUID();
         return outboxRepository.save(new AzureOutboxMessage(aggregate, aggregateId, key,
                 OutboxOperation.ADD_COMMENT, json(new CommentPayload(text)), clock.instant()));
+    }
+
+    /** E10-S2: SRE can quote this ID, and we find the request that escalated in our logs. */
+    private static WorkItemRequest withCorrelationId(WorkItemRequest request)
+    {
+        String id = CorrelationId.current();
+        return id == null ? request : new WorkItemRequest(request.idempotencyKey(), request.title(),
+                request.descriptionHtml() + "<p>Portal request ID: " + id + "</p>", request.priority(), request.tags());
     }
 
     /** The JSON stored for an ADD_COMMENT message. */

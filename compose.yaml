@@ -1,3 +1,9 @@
+# docker compose up --build        backend + database, with demo data: http://localhost:8080
+# docker compose up -d postgres    only the database, to run the backend from the IDE or with ./mvnw spring-boot:run
+# docker compose down -v           stop, and delete the database (the next start loads fresh demo data)
+#
+# Local demo only. The passwords here open nothing but this local database; production gets its own from the
+# environment (see README) and never uses this file.
 services:
   postgres:
     image: postgres:16
@@ -9,6 +15,24 @@ services:
       - "5434:5432"
     volumes:
       - supportdesk-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supportdesk -d supportdesk"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local          # demo data, demo staff and the in-memory Azure DevOps
+      DB_URL: jdbc:postgresql://postgres:5432/supportdesk
+      DB_USERNAME: supportdesk
+      DB_PASSWORD: supportdesk
+    ports:
+      - "8080:8080"
 
 volumes:
   supportdesk-data:

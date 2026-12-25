@@ -47,14 +47,15 @@ public final class  GuideMapper
         List<Taken> taken = walk.taken();
         List<AnsweredStepDto> path = IntStream.range(0, taken.size())
                 .mapToObj(i -> new AnsweredStepDto(i + 1, taken.get(i).stepKey(), taken.get(i).step().question(),
-                        taken.get(i).answer().key(), taken.get(i).answer().label()))
+                        taken.get(i).step().questionAr(), taken.get(i).answer().key(), taken.get(i).answer().label(),
+                        taken.get(i).answer().labelAr()))
                 .toList();
 
         CurrentStepDto current = run.isActive() && walk.position() instanceof AtStep at
                 ? currentStep(version.getTree(), at, taken.size() + 1, run.getTicket().customerErrorCode()) : null;
         OutcomeDto outcome = walk.position() instanceof AtOutcome(String key, GuideTree.Outcome outcome1)
                 ? new OutcomeDto(key, outcome1.type(), outcome1.result(),
-                        outcome1.customerScript())
+                        outcome1.customerScript(), outcome1.resultAr(), outcome1.customerScriptAr())
                 : null;
 
         return new GuideRunDto(run.getId(), run.getTicket().displayNumber(), version.getGuide().getId(),
@@ -77,6 +78,7 @@ public final class  GuideMapper
         return new GuideFeedbackDto(feedback.getId(), feedback.getRun().getId(), feedback.getRun().getTicket().displayNumber(),
                 version.getGuide().getId(), version.getGuide().getTitle(), version.getVersionNumber(),
                 feedback.getStepKey(), step == null ? null : step.question(),
+                step == null ? null : step.questionAr(),
                 feedback.getAgent().getUsername(), feedback.getAgent().getFullName(),
                 feedback.getComment(), feedback.getStatus(), feedback.getCreatedAt());
     }
@@ -84,12 +86,12 @@ public final class  GuideMapper
     private static CurrentStepDto currentStep(GuideTree tree, AtStep at, int stepNumber, String customerErrorCode)
     {
         List<OptionDto> options = at.step().answers().stream()
-                .map(answer -> new OptionDto(answer.key(), answer.label()))
+                .map(answer -> new OptionDto(answer.key(), answer.label(), answer.labelAr()))
                 .toList();
         HintDto hint = at.step().hintFor(customerErrorCode)
-                .map(found -> new HintDto(found.answerKey(), found.text()))
+                .map(found -> new HintDto(found.answerKey(), found.text(), found.textAr()))
                 .orElse(null);
-        return new CurrentStepDto(at.key(), at.step().question(), options, hint, stepNumber,
+        return new CurrentStepDto(at.key(), at.step().question(), at.step().questionAr(), options, hint, stepNumber,
                 stepNumber - 1 + tree.longestPathFrom(at.key()));
     }
 }

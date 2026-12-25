@@ -325,6 +325,40 @@ class GuideEditorIntegrationTest
                 guideId, version);
     }
 
+    /** E10-S4: Arabic is stored with the step, comes back in the editor and the preview, and blank means "none". */
+    @Test
+    void arabicTextIsSavedPerStepAndShownInThePreview() throws Exception
+    {
+        Map<String, Object> tree = tree();
+        Map<String, Object> q1 = (Map<String, Object>) steps(tree).get("q1");
+        q1.put("questionAr", "هل التطبيق محدث؟");
+        q1.put("hints", List.of(Map.of("errorCode", "ERR_AUTH_503", "answerKey", "no", "text", "Old app.",
+                "textAr", "إصدار قديم")));
+        answers(tree, "q1").set(1, Map.of("key", "no", "label", "No", "labelAr", "لا", "outcome", "update"));
+        ((Map<String, Object>) steps(tree).get("q2")).put("questionAr", "  ");
+        tree.put("outcomes", Map.of(
+                "update", Map.of("type", "FOLLOW_UP", "result", "Asked to update", "customerScript", "Please update.",
+                        "resultAr", "طلب التحديث", "customerScriptAr", "يرجى تحديث التطبيق."),
+                "fixed", Map.of("type", "RESOLVED", "result", "Fixed", "customerScript", "Glad it works."),
+                "escalate", Map.of("type", "ESCALATE", "result", "Failing", "customerScript", "Passing this on.")));
+
+        String body = createGuide(title(), tree).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tree.steps.q1.questionAr").value("هل التطبيق محدث؟"))
+                .andExpect(jsonPath("$.tree.steps.q2.questionAr").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        long guideId = ((Number) JsonPath.read(body, "$.guideId")).longValue();
+
+        preview(guideId, admin, List.of(), "ERR_AUTH_503").andExpect(status().isOk())
+                .andExpect(jsonPath("$.step.question").value("Is the app on the latest version?"))
+                .andExpect(jsonPath("$.step.questionAr").value("هل التطبيق محدث؟"))
+                .andExpect(jsonPath("$.step.hintAr").value("إصدار قديم"))
+                .andExpect(jsonPath("$.step.answers[1].labelAr").value("لا"));
+        preview(guideId, admin, List.of("no"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.taken[0].answerLabelAr").value("لا"))
+                .andExpect(jsonPath("$.outcome.resultAr").value("طلب التحديث"))
+                .andExpect(jsonPath("$.outcome.customerScriptAr").value("يرجى تحديث التطبيق."));
+    }
+
     private ResultActions createGuide(String title, Map<String, Object> tree) throws Exception
     {
         return perform(post("/api/admin/guides"), admin, Map.of("title", title, "description", "Test guide",

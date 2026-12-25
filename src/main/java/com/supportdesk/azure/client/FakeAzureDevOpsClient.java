@@ -49,6 +49,12 @@ public class FakeAzureDevOpsClient implements AzureDevOpsClient
                 .orElseThrow(() -> new AzureDevOpsException("No work item " + workItemId));
     }
 
+    @Override
+    public void ping()
+    {
+        checkAvailable();
+    }
+
 
     /** false = every call fails as if Azure were down. */
     public void setAvailable(boolean available)

@@ -88,7 +88,8 @@ public class GuideOutcomeService
         workspaceService.logCustomerScript(ticket, agent, outcome.customerScript());
 
 
-        return new CompletedRunDto(GuideMapper.toDto(run), outcome.type(), ticket.getStatus(), outcome.customerScript());
+        return new CompletedRunDto(GuideMapper.toDto(run), outcome.type(), ticket.getStatus(), outcome.customerScript(),
+                outcome.customerScriptAr());
     }
 
 
