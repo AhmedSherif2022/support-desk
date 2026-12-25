@@ -8,7 +8,6 @@ import com.supportdesk.azure.repository.EscalationRepository;
 import com.supportdesk.incident.repository.IncidentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
@@ -29,8 +28,6 @@ public class ReconciliationJob
     private final AzureDevOpsClient client;
     private final AzureEventProcessor processor;
 
-    @Scheduled(fixedDelayString = "${supportdesk.azure.reconciliation.interval:15m}",
-            initialDelayString = "${supportdesk.azure.reconciliation.initial-delay:1m}")
     public void run()
     {
         runOnce();

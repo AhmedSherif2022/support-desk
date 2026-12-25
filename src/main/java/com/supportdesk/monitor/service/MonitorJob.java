@@ -6,7 +6,6 @@ import com.supportdesk.monitor.enums.EventOutcome;
 import com.supportdesk.monitor.enums.JobTrigger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import java.util.Optional;
 
@@ -21,7 +20,6 @@ public class MonitorJob
     private final MonitorProperties props;
 
 
-    @Scheduled(fixedDelayString = "${supportdesk.monitor.interval:1m}")
     public void scheduledRun()
     {
         if (props.enabled()) {

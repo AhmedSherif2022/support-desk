@@ -17,7 +17,7 @@ public final class ServiceHealthDtos
 
     /** The agent home panel: one row per fixed service on MOBILE and on WEB. */
     public record ServiceHealthResponse(
-            @Schema(description = "True when the monitor job has not started or finished in the last 5 minutes. "
+            @Schema(description = "True when the monitor job has not started or finished for 4 minutes longer than its interval. "
                     + "A row that would be OPERATIONAL is UNKNOWN instead, so a stopped job does not look healthy.")
             boolean dataStale,
             @Schema(description = "When this response was built.") Instant evaluatedAt,

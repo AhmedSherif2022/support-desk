@@ -7,6 +7,5 @@ supportdesk:
       poll-interval: 1h
     reconciliation:
       interval: 1h            # tests call ReconciliationJob.runOnce() themselves
-      initial-delay: 1h
   guides:
     publish-interval: 1h      # tests call ScheduledPublishJob.runOnce() themselves

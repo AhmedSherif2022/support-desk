@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -37,7 +38,7 @@ class ServiceHealthServiceTest
     @BeforeEach
     void setUp()
     {
-        service = new ServiceHealthService(signals, settings, monitorRuns, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ServiceHealthService(signals, settings, monitorRuns, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(1));
         when(settings.current()).thenReturn(new ServiceHealthSettingsDto(5, 15));
         finishedAt(NOW.minusSeconds(30));
     }
@@ -99,7 +100,7 @@ class ServiceHealthServiceTest
     @Test
     void aMonitorThatHasNotRunRecentlyMarksQuietRowsUnknown()
     {
-        finishedAt(NOW.minus(ServiceHealthService.STALE_AFTER).minusSeconds(1));
+        finishedAt(NOW.minus(Duration.ofMinutes(5)).minusSeconds(1));
 
         ServiceHealthResponse panel = service.panel();
 

@@ -62,7 +62,7 @@ class CustomerRulesTest
     {
         Instant t0 = Instant.parse("2026-11-02T10:00:00Z");
         MovableClock clock = new MovableClock(t0);
-        SearchRateLimiter limiter = new SearchRateLimiter(clock);
+        SearchRateLimiter limiter = new SearchRateLimiter(clock, event -> { });
 
         for (int i = 0; i < 30; i++) {
             limiter.check(7L);
