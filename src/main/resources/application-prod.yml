@@ -4,6 +4,27 @@ spring:
     # includes the db/seed repeatables (R__seed_*). Prod doesn't ship db/seed;
     # don't fail validation over those missing scripts.
     ignore-migration-patterns: "*:missing,*:future"
+  datasource:
+    hikari:
+      # Keep no idle connections: replacing old ones every 30 minutes would wake a sleeping Neon database.
+      minimum-idle: 0
+      idle-timeout: 60000             # milliseconds
+
+# Neon sleeps after 5 quiet minutes and only then stops using compute quota, so all jobs run together every
+# 15 minutes. For a demo, set JOB_INTERVAL=1m in Railway (the database then never sleeps).
+supportdesk:
+  monitor:
+    interval: ${JOB_INTERVAL:15m}
+    batch-size: 1000                  # up to 15 minutes of errors per run
+  tickets:
+    sla:
+      refresh-interval: ${JOB_INTERVAL:15m}
+  guides:
+    publish-interval: ${JOB_INTERVAL:15m}
+  azure:
+    outbox:
+      poll-interval: ${JOB_INTERVAL:15m}
+      batch-size: 200
 
 server:
   # Railway ends HTTPS at its proxy: honour X-Forwarded-Proto so Swagger's server URL is https

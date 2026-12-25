@@ -5,7 +5,6 @@ import com.supportdesk.guide.enums.GuideVersionState;
 import com.supportdesk.guide.repository.GuideVersionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -24,8 +23,6 @@ public class ScheduledPublishJob
     private final GuidePublisher publisher;
     private final Clock clock;
 
-    @Scheduled(fixedDelayString = "${supportdesk.guides.publish-interval:1m}",
-            initialDelayString = "${supportdesk.guides.publish-interval:1m}")
     public void scheduledRun()
     {
         runOnce();

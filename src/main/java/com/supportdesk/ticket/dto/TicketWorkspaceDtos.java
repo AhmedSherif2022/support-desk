@@ -53,7 +53,7 @@ public final class TicketWorkspaceDtos
             @Schema(example = "TROUBLESHOOTING") TicketStatus status,
             @Schema(example = "HIGH") TicketPriority priority,
             @Schema(example = "MANUAL") TicketOrigin origin,
-            @Schema(description = "The stored SLA state, refreshed every minute, so it can lag by up to a minute.",
+            @Schema(description = "The stored SLA state, refreshed by a job (every minute; every 15 minutes in production), so it can lag by that much.",
                     example = "AT_RISK") SlaState slaState,
             @Schema(example = "2026-11-16T09:30:00Z") Instant createdAt)
     {

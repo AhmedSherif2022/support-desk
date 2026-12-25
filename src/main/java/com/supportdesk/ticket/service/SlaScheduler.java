@@ -10,7 +10,6 @@ import com.supportdesk.ticket.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +18,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Once a minute, moves open tickets across the warning and breach lines and publishes each crossing once.
+ * Every supportdesk.tickets.sla.refresh-interval (default 1m), moves open tickets across the warning and breach lines and publishes each crossing once.
  */
 @Slf4j
 @Component
@@ -33,7 +32,6 @@ public class SlaScheduler
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    @Scheduled(fixedRate = 60_000, initialDelay = 60_000)
     @Transactional
     public void refreshOpenTickets()
     {

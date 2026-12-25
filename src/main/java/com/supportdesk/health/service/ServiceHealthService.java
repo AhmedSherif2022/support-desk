@@ -10,7 +10,7 @@ import com.supportdesk.health.service.ServiceHealthSignals.IncidentHit;
 import com.supportdesk.health.service.ServiceHealthSignals.NoticeHit;
 import com.supportdesk.monitor.entity.MonitorJobRun;
 import com.supportdesk.monitor.repository.MonitorJobRunRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,16 +32,27 @@ import java.util.Optional;
  * category (AUTHENTICATION under AUTH; OTP has its own row), so tickets, incidents and errors of one service meet on one row.
  */
 @Service
-@RequiredArgsConstructor
 public class ServiceHealthService
 {
-    /** Several missed monitor runs (the job itself is every minute) before a quiet row becomes UNKNOWN. */
-    static final Duration STALE_AFTER = Duration.ofMinutes(5);
+    /** How late the monitor job may be before a quiet row becomes UNKNOWN. */
+    static final Duration LATE_BY = Duration.ofMinutes(4);
 
     private final ServiceHealthSignals signals;
     private final ServiceHealthSettingsService settings;
     private final MonitorJobRunRepository monitorRuns;
     private final Clock clock;
+    private final Duration staleAfter;
+
+    public ServiceHealthService(ServiceHealthSignals signals, ServiceHealthSettingsService settings,
+                                MonitorJobRunRepository monitorRuns, Clock clock,
+                                @Value("${supportdesk.monitor.interval:1m}") Duration monitorInterval)
+    {
+        this.signals = signals;
+        this.settings = settings;
+        this.monitorRuns = monitorRuns;
+        this.clock = clock;
+        this.staleAfter = monitorInterval.plus(LATE_BY);
+    }
 
 
     @Transactional(readOnly = true)
@@ -55,7 +66,7 @@ public class ServiceHealthService
 
         Optional<MonitorJobRun> latest = monitorRuns.findFirstByOrderByStartedAtDescIdDesc();
         Instant lastActivity = latest.map(ServiceHealthService::activityAt).orElse(null);
-        boolean dataStale = lastActivity == null || lastActivity.isBefore(now.minus(STALE_AFTER));
+        boolean dataStale = lastActivity == null || lastActivity.isBefore(now.minus(staleAfter));
 
         Map<Key, List<Long>> incidents = new LinkedHashMap<>();
         for (IncidentHit hit : signals.openIncidentsWithOpenTickets()) {
