@@ -35,8 +35,8 @@ public final class Permissions
             new Rule("/api/guides/**",         Set.of(Role.AGENT)),
             new Rule("/api/guide-runs/**",     Set.of(Role.AGENT)),
             new Rule("/api/incidents/**",      Set.of(Role.AGENT)),            // E6-S3: read grouped outages
-            new Rule("/api/service-health/**", Set.of(Role.AGENT))             // bank service status on the home screen
-
+            new Rule("/api/service-health/**", Set.of(Role.AGENT)),            // bank service status on the home screen
+            new Rule("/api/team/**",           Set.of(Role.TEAM_LEADER))       // E9: My team
 
     );
 
@@ -60,7 +60,8 @@ public final class Permissions
             Role.AGENT,       List.of("HOME", "CUSTOMER_SEARCH", "MY_TICKETS", "REVIEW_TICKETS", "NOTIFICATIONS"),
             Role.GUIDE_ADMIN, List.of("GUIDE_LIBRARY", "ERROR_RULES", "TRIAGE", "AGENT_FEEDBACK",
                     "GUIDE_ANALYTICS", "AUDIT_LOG", "NOTIFICATIONS"),
-            Role.REVIEWER,    List.of("REVIEW_QUEUE", "GUIDE_LIBRARY", "REVIEW_TICKETS", "AUDIT_LOG", "NOTIFICATIONS")));
+            Role.REVIEWER,    List.of("REVIEW_QUEUE", "GUIDE_LIBRARY", "REVIEW_TICKETS", "AUDIT_LOG", "NOTIFICATIONS"),
+            Role.TEAM_LEADER, List.of("HOME", "MY_TEAM", "NOTIFICATIONS")));
 
     public static List<String> screensFor(Role role)
     {

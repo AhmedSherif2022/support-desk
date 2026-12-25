@@ -67,8 +67,10 @@ public class User extends BaseEntity {
 
     private Instant lastLoginAt;
 
-    private Instant firstFailedLoginAt;   // start of the current failure window
+    private Instant firstFailedLoginAt;// start of the current failure window
 
+    /** E9: the Team Leader this agent reports to; null when none. */
+    private Long teamLeaderId;
 
     @Column(nullable = false)
     private int tokenVersion = 0;
@@ -82,6 +84,13 @@ public class User extends BaseEntity {
         this.email = email.trim().toLowerCase();
         this.mobileNumber=mobileNumber;
         this.role = role;
+    }
+    public void assignTeamLeader(User leader)
+    {
+        if (role != Role.AGENT || leader.getRole() != Role.TEAM_LEADER) {
+            throw new IllegalArgumentException("Only an agent can have a leader, and the leader must be a TEAM_LEADER");
+        }
+        this.teamLeaderId = leader.getId();
     }
 
     public void revokeTokens()

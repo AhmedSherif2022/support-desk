@@ -15,6 +15,9 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Optional;
+import com.supportdesk.azure.event.SreUpdateRequestedEvent;
+import com.supportdesk.customer.event.SearchRateLimitedEvent;
+import java.util.List;
 
 /**
  * E9-S2: tells agents what happened to their tickets.
@@ -34,45 +37,54 @@ public class NotificationEventListener
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onWorkItemCreated(AzureWorkItemCreatedEvent event)
     {
-        send(recipients.deliveryFor(event));
+        send(recipients.deliveriesFor(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSreResolved(SreResolvedEvent event)
     {
-        send(recipients.deliveryFor(event));
+        send(recipients.deliveriesFor(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSlaAtRisk(SlaAtRiskEvent event)
     {
-        send(recipients.deliveryFor(event));
+        send(recipients.deliveriesFor(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSlaBreached(SlaBreachedEvent event)
     {
-        send(recipients.deliveryFor(event));
+        send(recipients.deliveriesFor(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onIncidentCreated(IncidentCreatedEvent event)
     {
-        send(recipients.deliveryFor(event));
+        send(recipients.deliveriesFor(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onGuidePublished(GuidePublishedEvent event)
     {
-        send(recipients.deliveryFor(event));
+        send(recipients.deliveriesFor(event));
     }
 
-    private void send(Optional<Delivery> delivery)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onSreUpdateRequested(SreUpdateRequestedEvent event)
     {
-        if (delivery.isEmpty()) {
-            log.debug("No one to tell");
-            return;
-        }
-        notificationService.notifyUsers(delivery.get().recipients(), delivery.get().message());
+        send(recipients.deliveriesFor(event));
+    }
+
+    /** After completion, not after commit: the refused search rolls its transaction back. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION, fallbackExecution = true)
+    public void onSearchRateLimited(SearchRateLimitedEvent event)
+    {
+        send(recipients.deliveriesFor(event));
+    }
+
+    private void send(List<NotificationRecipients.Delivery> deliveries)
+    {
+        deliveries.forEach(d -> notificationService.notifyUsers(d.recipients(), d.message()));
     }
 }

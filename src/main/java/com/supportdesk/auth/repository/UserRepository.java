@@ -18,4 +18,9 @@ public interface UserRepository extends JpaRepository<User, Long>
 
     @Query("select u.id from User u where u.role = :role and u.active = true")
     List<Long> findActiveIdsByRole(Role role);
+
+    /** The agent's leader, only while that user is active and still has the given role. */
+    @Query("select leader.id from User agent, User leader where agent.id = :agentId "
+            + "and leader.id = agent.teamLeaderId and leader.role = :role and leader.active = true")
+    Optional<Long> findActiveLeaderId(Long agentId, Role role);
 }
