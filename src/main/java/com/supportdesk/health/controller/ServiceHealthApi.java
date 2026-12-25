@@ -33,7 +33,7 @@ public interface ServiceHealthApi
                     + "RESOLVED or CLOSED. DEGRADED: distinct customers with a monitor error, or an open agent ticket "
                     + "created, in the window "
                     + "(GET /api/admin/service-health-settings) is at least the threshold. "
-                    + "UNKNOWN: neither of those, and the monitor job has not started or finished in the last 5 minutes "
+                    + "UNKNOWN: neither of those, and the monitor job has not started or finished for 4 minutes longer than its interval "
                     + "(dataStale is then true). OPERATIONAL: no reported problem. "
                     + "notices lists open tickets (automatic and agent) that are CRITICAL or have slaState BREACHED. "
                     + "They are there so the agent notices them; they do not change status.")

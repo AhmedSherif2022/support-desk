@@ -32,6 +32,7 @@ import java.util.stream.Stream;
 import static com.supportdesk.auth.enums.Role.AGENT;
 import static com.supportdesk.auth.enums.Role.GUIDE_ADMIN;
 import static com.supportdesk.auth.enums.Role.REVIEWER;
+import static com.supportdesk.auth.enums.Role.TEAM_LEADER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.mockito.Mockito.verify;
@@ -64,13 +65,15 @@ class PermissionMatrixTest
             Map.entry("/api/guides/**",         Set.of(AGENT)),
             Map.entry("/api/guide-runs/**",     Set.of(AGENT)),
             Map.entry("/api/incidents/**",      Set.of(AGENT)),                     // E6-S3: grouped outages (read)
-            Map.entry("/api/service-health/**", Set.of(AGENT)));                    // bank service status on the home screen
+            Map.entry("/api/service-health/**", Set.of(AGENT)),                    // bank service status on the home screen
+            Map.entry("/api/team/**",           Set.of(TEAM_LEADER)));              // E9: My team
 
     private static final Map<Role, List<String>> SCREENS = Map.of(
             AGENT,       List.of("HOME", "CUSTOMER_SEARCH", "MY_TICKETS", "REVIEW_TICKETS", "NOTIFICATIONS"),
             GUIDE_ADMIN, List.of("GUIDE_LIBRARY", "ERROR_RULES", "TRIAGE", "AGENT_FEEDBACK",
                     "GUIDE_ANALYTICS", "AUDIT_LOG", "NOTIFICATIONS"),
-            REVIEWER,    List.of("REVIEW_QUEUE", "GUIDE_LIBRARY", "REVIEW_TICKETS", "AUDIT_LOG", "NOTIFICATIONS"));
+            REVIEWER,    List.of("REVIEW_QUEUE", "GUIDE_LIBRARY", "REVIEW_TICKETS", "AUDIT_LOG", "NOTIFICATIONS"),
+            TEAM_LEADER, List.of("HOME", "MY_TEAM", "NOTIFICATIONS"));
 
     @Autowired
     private MockMvc mockMvc;

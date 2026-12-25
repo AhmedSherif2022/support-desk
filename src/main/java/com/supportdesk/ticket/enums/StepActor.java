@@ -12,13 +12,13 @@ public enum StepActor
     REVIEWER,
     SYSTEM;
 
-    /** The actor a logged-in user acts as. Null for GUIDE_ADMIN, who takes no ticket steps. */
+    /** The actor a logged-in user acts as. Null for GUIDE_ADMIN and TEAM_LEADER, who take no ticket steps. */
     public static StepActor of(Role role)
     {
         return switch (role) {
             case AGENT -> AGENT;
             case REVIEWER -> REVIEWER;
-            case GUIDE_ADMIN -> null;
+            case GUIDE_ADMIN, TEAM_LEADER -> null;
         };
     }
 }

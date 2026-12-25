@@ -3,7 +3,6 @@ package com.supportdesk.azure.service;
 import com.supportdesk.azure.config.AzureDevOpsProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,8 +17,6 @@ public class OutboxWorker
     private final OutboxMessageProcessor processor;
     private final AzureDevOpsProperties props;
 
-    @Scheduled(fixedDelayString = "${supportdesk.azure.outbox.poll-interval:15s}",
-            initialDelayString = "${supportdesk.azure.outbox.poll-interval:15s}")
     public void scheduledRun()
     {
         if (props.sending()) {
