@@ -18,6 +18,9 @@ import com.supportdesk.ticket.event.SlaBreachedEvent;
 import com.supportdesk.ticket.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import com.supportdesk.auth.service.TeamService;
+import com.supportdesk.azure.event.SreUpdateRequestedEvent;
+import com.supportdesk.customer.event.SearchRateLimitedEvent;
 
 import java.util.List;
 import java.util.Optional;
@@ -57,6 +60,7 @@ public class NotificationRecipients
     private final TicketRepository tickets;
     private final EscalationRepository escalations;
     private final UserRepository users;
+    private final TeamService teams;
 
     /** E9-S2: event → notification type → who. Read it top to bottom. */
     private final List<Rule<?>> rules = List.<Rule<?>>of(
@@ -65,19 +69,22 @@ public class NotificationRecipients
             rule(SlaAtRiskEvent.class, NotificationType.SLA_WARNING, this::slaAtRisk),
             rule(SlaBreachedEvent.class, NotificationType.SLA_BREACHED, this::slaBreached),
             rule(IncidentCreatedEvent.class, NotificationType.INCIDENT_STARTED, this::incidentCreated),
-            rule(GuidePublishedEvent.class, NotificationType.GUIDE_UPDATED, this::guidePublished));
-
+            rule(GuidePublishedEvent.class, NotificationType.GUIDE_UPDATED, this::guidePublished),
+            rule(SlaBreachedEvent.class, NotificationType.SLA_BREACHED, this::slaBreachedForLeader),
+            rule(SreUpdateRequestedEvent.class, NotificationType.SRE_UPDATE_REQUESTED, this::sreUpdateRequested),
+            rule(SearchRateLimitedEvent.class, NotificationType.SEARCH_RATE_LIMITED, this::searchRateLimited));
     /**
      * What this event tells and to whom. Empty when it tells nobody: no rule for that event, a ticket with no agent,
      * or no active agent to hear it.
      */
-    public Optional<Delivery> deliveryFor(Object event)
+    public List<Delivery> deliveriesFor(Object event)
     {
         return rules.stream()
                 .filter(rule -> rule.eventType().isInstance(event))
-                .findFirst()
-                .flatMap(rule -> deliver(rule, event))
-                .filter(delivery -> !delivery.recipients().isEmpty());
+                .map(rule -> deliver(rule, event))
+                .flatMap(Optional::stream)
+                .filter(delivery -> !delivery.recipients().isEmpty())
+                .toList();
     }
 
     // ---- one ticket's agent ----
@@ -141,6 +148,48 @@ public class NotificationRecipients
         return agents(NotificationMessage.forGuide(type, event.guideId(),
                 "Guide updated: " + event.title() + " v" + event.versionNumber(),
                 "The new version is live; agents see it from now on."));
+    }
+
+
+    // ---- the Team Leader ----
+
+    /** E9-S1: the leader of the ticket's agent hears about the breach too, with the agent's name. */
+    private Optional<Delivery> slaBreachedForLeader(SlaBreachedEvent event, NotificationType type)
+    {
+        return ticketAgent(event.ticketNumber()).stream().findFirst()
+                .flatMap(agentId -> leaderOf(agentId, NotificationMessage.forTicket(type, event.ticketNumber(),
+                        "Team SLA breached on #" + event.ticketNumber(),
+                        nameOf(agentId) + "'s ticket used up its SLA target (" + event.percentUsed() + "%).")));
+    }
+
+    /** E5-S6: an agent asked SRE for an update. */
+    private Optional<Delivery> sreUpdateRequested(SreUpdateRequestedEvent event, NotificationType type)
+    {
+        return leaderOf(event.requestedById(), NotificationMessage
+                .forTicket(type, event.ticketNumber(),
+                        "SRE update requested on #" + event.ticketNumber(),
+                        nameOf(event.requestedById()) + " asked SRE for an update on work item "
+                                + event.workItemId() + ".")
+                .causedBy(event.requestedById()));
+    }
+
+    /** E1-S4: an agent's customer search was blocked. */
+    private Optional<Delivery> searchRateLimited(SearchRateLimitedEvent event, NotificationType type)
+    {
+        return leaderOf(event.agentId(), NotificationMessage.of(type,
+                "Search limit reached: " + nameOf(event.agentId()),
+                "Customer search was blocked after " + event.maxSearches() + " searches in "
+                        + event.window().toMinutes() + " minutes."));
+    }
+
+    private Optional<Delivery> leaderOf(Long agentId, NotificationMessage message)
+    {
+        return teams.teamLeaderOf(agentId).map(leader -> new Delivery(message, List.of(leader)));
+    }
+
+    private String nameOf(Long userId)
+    {
+        return users.findById(userId).map(User::getFullName).orElse("An agent");
     }
 
     // ---- who ----
