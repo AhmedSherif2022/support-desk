@@ -46,11 +46,13 @@ public class SlaScheduler
                 continue;
             }
             tickets.save(ticket);
-            publishCrossing(ticket, previous, snapshot, now);
+            publishCrossing(events, ticket, previous, snapshot, now);
         }
     }
 
-    private void publishCrossing(Ticket ticket, SlaState previous, SlaSnapshot snapshot, Instant now)
+    /** Also called by a ticket step, which may be the first to see that a line was crossed. */
+    static void publishCrossing(ApplicationEventPublisher events, Ticket ticket, SlaState previous, SlaSnapshot snapshot,
+                                Instant now)
     {
         if (snapshot.state() == SlaState.BREACHED && previous != SlaState.BREACHED) {
             events.publishEvent(new SlaBreachedEvent(

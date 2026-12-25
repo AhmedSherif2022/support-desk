@@ -12,7 +12,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- EMPTY_ANSWER: a step has no answers, or an answer has no key or label\n"
         + "- MISSING_TARGET: an answer leads to a step or outcome that does not exist, or nowhere at all\n"
         + "- LOOP: following the answers comes back to a step it already passed\n"
-        + "- UNREACHABLE: no route from the start step reaches this step")
+        + "- UNREACHABLE: no route from the start step reaches this step\n"
+        + "- EMPTY_OUTCOME: an outcome has no result text or no customer script\n"
+        + "- TOO_LONG: a step, answer or outcome key is over 60 characters, or a customer script over 1,985")
 public enum GuideProblemType
 {
     MISSING_START,
@@ -20,5 +22,7 @@ public enum GuideProblemType
     EMPTY_ANSWER,
     MISSING_TARGET,
     LOOP,
-    UNREACHABLE
+    UNREACHABLE,
+    EMPTY_OUTCOME,
+    TOO_LONG
 }

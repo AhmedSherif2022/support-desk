@@ -44,6 +44,22 @@ class GuideTreeValidatorTest
         assertThat(validate(VALID)).isEmpty();
     }
 
+    /** These pass the preview but break every real run: the run cannot store them. */
+    @Test
+    void whatARunCannotStoreIsAProblem() throws Exception
+    {
+        String longKey = "k".repeat(61);
+        assertThat(validate(VALID.replace("other-device", longKey))).extracting(GuideProblem::type)
+                .containsExactly(GuideProblemType.TOO_LONG);
+        assertThat(validate(VALID.replace("\"escalate\"", "\"" + longKey + "\""))).extracting(GuideProblem::type)
+                .containsExactly(GuideProblemType.TOO_LONG);
+        assertThat(validate(VALID.replace("Update the app.", "s".repeat(1985)))).isEmpty();
+        assertThat(validate(VALID.replace("Update the app.", "s".repeat(1986)))).extracting(GuideProblem::type)
+                .containsExactly(GuideProblemType.TOO_LONG);
+        assertThat(validate(VALID.replace("Update the app.", " "))).extracting(GuideProblem::type)
+                .containsExactly(GuideProblemType.EMPTY_OUTCOME);
+    }
+
     @Test
     void missingStart_whenTheTreeHasNoStartStep() throws Exception
     {

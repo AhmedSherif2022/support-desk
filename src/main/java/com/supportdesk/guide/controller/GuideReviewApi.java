@@ -68,7 +68,7 @@ public interface GuideReviewApi
     @Operation(summary = "Decide on a version",
             description = "A version IN_REVIEW (or SCHEDULED, to send it back before it goes live). APPROVE_NOW publishes it: it becomes LIVE, the live version it "
                     + "replaces becomes RETIRED, its match rules become the guide's, and agents' screens are told "
-                    + "(GET /api/guides/updates). Runs already started keep their version. APPROVE_SCHEDULED makes it "
+                    + "(GET /api/notifications/stream). Runs already started keep their version. APPROVE_SCHEDULED makes it "
                     + "SCHEDULED until publishAt, when the job publishes it the same way. SEND_BACK returns it to the "
                     + "author as a DRAFT with the note. Nobody approves a version they wrote: that attempt is refused "
                     + "and audited as GUIDE_SELF_APPROVAL_BLOCKED. A version with problems cannot be approved. "

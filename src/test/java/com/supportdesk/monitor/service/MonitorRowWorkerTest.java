@@ -4,6 +4,7 @@ import com.supportdesk.monitor.enums.EventOutcome;
 import com.supportdesk.monitor.repository.DetectedErrorEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -70,6 +71,18 @@ class MonitorRowWorkerTest
 
         assertThat(worker.processNext()).contains(EventOutcome.FAILED);
         verify(repository).markFailed(7L, NOW);
+    }
+
+    @Test
+    void rowThatLosesARaceIsTriedAgain_notSetAside()
+    {
+        DetectedErrorEvent row = row(7L);
+        when(repository.lockUnprocessed(1)).thenReturn(List.of(row));
+        when(processor.process(row)).thenThrow(new OptimisticLockingFailureException("incident changed"))
+                .thenReturn(EventOutcome.CREATED);
+
+        assertThat(worker.processNext()).contains(EventOutcome.CREATED);
+        verify(repository, never()).markFailed(any(), any());
     }
 
     @Test

@@ -98,9 +98,10 @@ public class NotificationRecipients
         if (event.aggregateType() != OutboxAggregate.TICKET) {
             return Optional.empty();
         }
-        return ticket(type, event.aggregateId(),
-                "Work item " + event.workItemId() + " created for #" + event.aggregateId(),
-                "Azure DevOps has it in state " + event.state() + ".");
+        // The outbox knows the ticket by its database id, not by the number people see.
+        return tickets.findById(event.aggregateId()).flatMap(found -> ticket(type, found.getTicketNumber(),
+                "Work item " + event.workItemId() + " created for #" + found.getTicketNumber(),
+                "Azure DevOps has it in state " + event.state() + "."));
     }
 
     /** E5-S4: SRE resolved the work item. The agent calls the customer and confirms the fix. */

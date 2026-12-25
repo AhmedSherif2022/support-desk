@@ -18,6 +18,13 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     long countByRecipientIdAndReadAtIsNull(Long recipientId);
 
+    /** E9-S2: this person's newest notification, read or not; 0 when they have none. */
+    @Query("select coalesce(max(n.id), 0) from Notification n where n.recipientId = :recipientId")
+    long findLastId(Long recipientId);
+
+    /** E9-S2: what a screen missed since the last notification it received, oldest first. */
+    List<Notification> findByRecipientIdAndIdGreaterThanOrderById(Long recipientId, Long lastId);
+
     @Modifying(clearAutomatically = true)
     @Query("update Notification n set n.readAt = :now where n.recipientId = :recipientId and n.readAt is null")
     int markAllRead(Long recipientId, Instant now);

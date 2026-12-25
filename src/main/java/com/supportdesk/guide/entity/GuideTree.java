@@ -62,7 +62,7 @@ public record GuideTree(String start, Map<String, Step> steps, Map<String, Outco
 
         public Optional<Hint> hintFor(String errorCode)
         {
-            return hints.stream().filter(hint -> hint.errorCode().equals(errorCode)).findFirst();
+            return hints.stream().filter(hint -> hint.errorCode().equalsIgnoreCase(errorCode)).findFirst();
         }
     }
 

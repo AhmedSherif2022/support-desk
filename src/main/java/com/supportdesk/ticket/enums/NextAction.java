@@ -13,7 +13,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "`POST /api/tickets/{number}/escalation`). The agent "
         + "can still take the ticket's availableSteps (REQUEST_DETAILS, APPLY_FIX) or run a guide\n"
         + "- WAITING_ON_CUSTOMER: RESUME (take step DETAILS_RECEIVED)\n"
-        + "- ESCALATED, REOPENED: WAIT_FOR_SRE (nothing to call). A rejected fix waits REOPENED until SRE reopens "
+        + "- ESCALATED: WAIT_FOR_SRE, or ESCALATE when a guide ended in Escalate and the escalation was not sent yet\n"
+        + "- REOPENED: WAIT_FOR_SRE (nothing to call). A rejected fix waits REOPENED until SRE reopens "
         + "the work item in Azure, which moves it back to WITH_SRE\n"
         + "- WITH_SRE: WAIT_FOR_SRE, or ASK_SRE_FOR_UPDATE once the SLA is at risk or breached "
         + "(`POST /api/tickets/{number}/sre-update-requests`, once an hour). A ticket that follows an incident always "
@@ -48,14 +49,16 @@ public enum NextAction
     }
 
     /** Null for a closed ticket: nothing is left to do. */
-    public static NextAction resolve(TicketStatus status, SlaState sla, boolean guideAvailable, boolean inIncident)
+    public static NextAction resolve(TicketStatus status, SlaState sla, boolean guideAvailable, boolean inIncident,
+                                     boolean notSentToSre)
     {
         return switch (status) {
             case NEW -> guideAvailable ? START_GUIDE : PICK_UP_TICKET;
             case TROUBLESHOOTING -> ESCALATE;
             case WAITING_ON_CUSTOMER -> RESUME;
+            case ESCALATED -> notSentToSre ? ESCALATE : WAIT_FOR_SRE;
             // A rejected fix (Reopened) goes back to SRE: Fix failed.
-            case ESCALATED, REOPENED -> WAIT_FOR_SRE;
+            case REOPENED -> WAIT_FOR_SRE;
             // Waiting on SRE is fine until the SLA is in danger; then the agent chases them, unless the ticket
             // follows an incident, which waits for the incident fix (E5-S6).
             case WITH_SRE -> !inIncident && (sla == SlaState.AT_RISK || sla == SlaState.BREACHED)

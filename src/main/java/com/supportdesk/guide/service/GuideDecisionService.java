@@ -73,6 +73,11 @@ public class GuideDecisionService
                     + "; only a version IN_REVIEW can be decided on, or a SCHEDULED one sent back.");
         }
 
+        if (request.submittedAt() != null && !request.submittedAt().equals(version.getSubmittedAt())) {
+            throw new BusinessRuleException(ErrorCode.DATA_CONFLICT, "Version " + versionNumber
+                    + " was changed and submitted again since you opened it. Read the new changes first.");
+        }
+
         User reviewer = currentUserService.getCurrentUserEntity();
         // Sending your own version back changes nothing agents see, so only approvals are blocked.
         if (decision != ReviewDecision.SEND_BACK && version.isAuthoredBy(reviewer)) {

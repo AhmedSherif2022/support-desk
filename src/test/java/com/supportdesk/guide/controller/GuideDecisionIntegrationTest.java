@@ -7,7 +7,6 @@ import com.supportdesk.auth.entity.User;
 import com.supportdesk.auth.enums.Role;
 import com.supportdesk.auth.repository.UserRepository;
 import com.supportdesk.auth.service.JwtService;
-import com.supportdesk.guide.service.GuideUpdateBroadcaster;
 import com.supportdesk.guide.service.ScheduledPublishJob;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,12 +15,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -34,7 +31,6 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -53,7 +49,6 @@ class GuideDecisionIntegrationTest
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private ScheduledPublishJob publishJob;
-    @Autowired private GuideUpdateBroadcaster broadcaster;
 
     @Test
     void approveNow_publishesRetiresTheOldLiveVersionAndMovesTheRules_runsStayOnTheirVersion() throws Exception
@@ -116,12 +111,36 @@ class GuideDecisionIntegrationTest
                     .andExpect(jsonPath("$.reviewNote").value("Ask about Wi-Fi first."));
             assertThat(audits("GUIDE_SENT_BACK", guideId)).isEqualTo(1);
 
-            // The author can edit and submit it again; a decision on a DRAFT is refused.
+            // The author reads the note, can edit and submit it again; a decision on a DRAFT is refused.
             perform(put("/api/admin/guides/" + guideId + "/versions/1"), admin, Map.of("tree", tree()))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.reviewNote").value("Ask about Wi-Fi first."))
+                    .andExpect(jsonPath("$.reviewedBy").isNotEmpty());
             decide(guideId, 1, reviewer, Map.of("decision", "APPROVE_NOW"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("GUIDE_NOT_IN_REVIEW"));
+        } finally {
+            retireAll(guideId);
+        }
+    }
+
+    /** Reviewer A reads v1, Reviewer B sends it back, the author changes and resubmits it: A must not approve it unseen. */
+    @Test
+    void approvingAVersionThatWasResubmittedSinceItWasRead_isRefused() throws Exception
+    {
+        String admin = bearer(Role.GUIDE_ADMIN);
+        String reviewer = bearer(Role.REVIEWER);
+        long guideId = createGuide(admin, "ERR_DECISION_STALE");
+        try {
+            submit(guideId, 1, admin);
+            String read = submittedAt(guideId, reviewer);
+            decide(guideId, 1, reviewer, Map.of("decision", "SEND_BACK", "note", "Change it.")).andExpect(status().isOk());
+            submit(guideId, 1, admin);
+
+            decide(guideId, 1, reviewer, Map.of("decision", "APPROVE_NOW", "submittedAt", read))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DATA_CONFLICT"));
+            decide(guideId, 1, reviewer, Map.of("decision", "APPROVE_NOW", "submittedAt", submittedAt(guideId, reviewer)))
+                    .andExpect(status().isOk());
         } finally {
             retireAll(guideId);
         }
@@ -291,10 +310,9 @@ class GuideDecisionIntegrationTest
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void agentsScreens_hearAboutAPublishOnTheUpdatesStream() throws Exception
+    void agentsScreens_hearAboutAPublishOnTheNotificationStream() throws Exception
     {
-        MvcResult stream = mockMvc.perform(get("/api/guides/updates")
+        MvcResult stream = mockMvc.perform(get("/api/notifications/stream")
                         .header(HttpHeaders.AUTHORIZATION, bearer(Role.AGENT)))
                 .andExpect(request().asyncStarted())
                 .andReturn();
@@ -308,30 +326,29 @@ class GuideDecisionIntegrationTest
             String events = stream.getResponse().getContentAsString();
             assertThat(events).contains("event:guide-updated").contains("\"guideId\":" + guideId)
                     .contains("\"versionNumber\":1");
-
-            // When a stream ends (timeout, or the screen closes) Spring dispatches the request again: not denied.
-            for (SseEmitter open : (List<SseEmitter>) ReflectionTestUtils.getField(broadcaster, "streams")) {
-                open.complete();
-            }
-            mockMvc.perform(asyncDispatch(stream)).andExpect(status().isOk());
         } finally {
             retireAll(guideId);
         }
     }
 
     @Test
-    void roles_onlyAReviewerDecides_onlyAGuideAdminRollsBack_onlyAgentsListen() throws Exception
+    void roles_onlyAReviewerDecides_onlyAGuideAdminRollsBack() throws Exception
     {
         decide(1L, 1, bearer(Role.GUIDE_ADMIN), Map.of("decision", "APPROVE_NOW")).andExpect(status().isForbidden());
         decide(1L, 1, bearer(Role.AGENT), Map.of("decision", "APPROVE_NOW")).andExpect(status().isForbidden());
         perform(post("/api/admin/guides/1/versions/1/rollback"), bearer(Role.REVIEWER), null)
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/guides/updates").header(HttpHeaders.AUTHORIZATION, bearer(Role.REVIEWER)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/guides/updates")).andExpect(status().isUnauthorized());
     }
 
     // ---- helpers ----
+
+    /** The submittedAt the diff screen shows. */
+    private String submittedAt(long guideId, String reviewer) throws Exception
+    {
+        String diff = perform(get("/api/review/guides/" + guideId + "/versions/1/diff"), reviewer, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return JsonPath.<List<String>>read(diff, "$..submittedAt").get(0);
+    }
 
     private ResultActions decide(long guideId, int version, String token, Map<String, Object> body) throws Exception
     {

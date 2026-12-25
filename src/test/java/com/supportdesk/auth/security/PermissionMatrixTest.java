@@ -65,8 +65,8 @@ class PermissionMatrixTest
             Map.entry("/api/guides/**",         Set.of(AGENT)),
             Map.entry("/api/guide-runs/**",     Set.of(AGENT)),
             Map.entry("/api/incidents/**",      Set.of(AGENT)),                     // E6-S3: grouped outages (read)
-            Map.entry("/api/service-health/**", Set.of(AGENT)),                    // bank service status on the home screen
-            Map.entry("/api/team/**",           Set.of(TEAM_LEADER)));              // E9: My team
+            Map.entry("/api/service-health/**", Set.of(AGENT)),                     // bank service status on the home screen
+            Map.entry("/api/team/**",           Set.of(TEAM_LEADER)));              // E9-S1: My team
 
     private static final Map<Role, List<String>> SCREENS = Map.of(
             AGENT,       List.of("HOME", "CUSTOMER_SEARCH", "MY_TICKETS", "REVIEW_TICKETS", "NOTIFICATIONS"),

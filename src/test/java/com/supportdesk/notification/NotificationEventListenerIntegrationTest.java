@@ -8,6 +8,7 @@ import com.supportdesk.auth.service.JwtService;
 import com.supportdesk.azure.enums.OutboxAggregate;
 import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
 import com.supportdesk.azure.event.SreResolvedEvent;
+import com.supportdesk.azure.event.SreUpdateRequestedEvent;
 import com.supportdesk.guide.event.GuidePublishedEvent;
 import com.supportdesk.ticket.event.SlaAtRiskEvent;
 import com.supportdesk.ticket.event.SlaBreachedEvent;
@@ -21,6 +22,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -29,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,7 +71,7 @@ class NotificationEventListenerIntegrationTest
         long number = openTicket();
         long ticketId = ticketId(number);
 
-        publish(new AzureWorkItemCreatedEvent(OutboxAggregate.TICKET, number, "esc-1", 2045L, "New", 1));
+        publish(new AzureWorkItemCreatedEvent(OutboxAggregate.TICKET, ticketId, "esc-1", 2045L, "New", 1));
         publish(new SreResolvedEvent(number, 2045L, "Expired certificate on the login service was renewed."));
         publish(new SlaAtRiskEvent(ticketId, number, 80, Instant.now()));
         publish(new SlaBreachedEvent(ticketId, number, 100, Instant.now()));
@@ -104,7 +107,7 @@ class NotificationEventListenerIntegrationTest
     {
         long number = openTicket();
 
-        publish(new AzureWorkItemCreatedEvent(OutboxAggregate.INCIDENT, number, "inc-1", 3001L, "New", 1));
+        publish(new AzureWorkItemCreatedEvent(OutboxAggregate.INCIDENT, ticketId(number), "inc-1", 3001L, "New", 1));
 
         assertThat(notifications(number)).isZero();
     }
@@ -167,7 +170,83 @@ class NotificationEventListenerIntegrationTest
         assertThat(incidentTypesFor(agent, incidentId)).isEmpty();
     }
 
+    /** The step saves the new SLA state, so the scheduler would never see this crossing. */
+    @Test
+    void aBreachFirstSeenByATicketStepIsStillAnnounced_once() throws Exception
+    {
+        long number = openTicket();
+        jdbc.update("UPDATE tickets SET sla_due_at = now() - interval '1 minute' WHERE ticket_number = ?", number);
+
+        for (String step : List.of("PICK_UP_TICKET", "REQUEST_DETAILS")) {
+            mockMvc.perform(post("/api/tickets/" + number + "/steps").header(HttpHeaders.AUTHORIZATION, token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"step\":\"" + step + "\"}"))
+                    .andExpect(status().isOk());
+        }
+
+        assertThat(typesFor(agent, number)).containsExactly("SLA_BREACHED");
+    }
+
+    // ---- the Team Leader (E9-S1) ----
+
+    @Test
+    void theAgentsLeaderHearsBreachesSreNudgesAndTheSearchLimit() throws Exception
+    {
+        User leader = leaderOf(agent);
+        long number = openTicket();
+
+        publish(new SlaAtRiskEvent(ticketId(number), number, 80, Instant.now()));             // the agent only
+        publish(new SlaBreachedEvent(ticketId(number), number, 100, Instant.now()));
+        publish(new SreUpdateRequestedEvent(number, 2045L, agent.getId(), Instant.now()));
+
+        assertThat(typesFor(agent, number)).containsExactly("SLA_WARNING", "SLA_BREACHED");
+        assertThat(typesFor(leader, number)).containsExactly("SLA_BREACHED", "SRE_UPDATE_REQUESTED");
+        assertThat(jdbc.queryForObject("SELECT body FROM notifications WHERE recipient_id = ? AND type = 'SLA_BREACHED'",
+                String.class, leader.getId())).startsWith("E9 Notification Test's ticket");
+    }
+
+    /** The refused search rolls back, so this one must not wait for a commit. */
+    @Test
+    void theLeaderHearsOnceWhenAnAgentReachesTheSearchLimit() throws Exception
+    {
+        User leader = leaderOf(agent);
+        for (int i = 0; i < 30; i++) {
+            search().andExpect(status().isOk());
+        }
+        search().andExpect(status().isTooManyRequests());
+        search().andExpect(status().isTooManyRequests());
+
+        assertThat(jdbc.queryForList("SELECT type FROM notifications WHERE recipient_id = ?", String.class,
+                leader.getId())).containsExactly("SEARCH_RATE_LIMITED");
+    }
+
+    @Test
+    void aLeaderWhoLeftOrChangedRoleIsNotTold() throws Exception
+    {
+        User leader = leaderOf(agent);
+        long number = openTicket();
+        jdbc.update("UPDATE users SET role = 'REVIEWER' WHERE id = ?", leader.getId());
+        publish(new SlaBreachedEvent(ticketId(number), number, 100, Instant.now()));
+        jdbc.update("UPDATE users SET role = 'TEAM_LEADER', active = FALSE WHERE id = ?", leader.getId());
+        publish(new SlaBreachedEvent(ticketId(number), number, 100, Instant.now()));
+
+        assertThat(notificationsFor(leader, number)).isZero();
+        assertThat(typesFor(agent, number)).containsExactly("SLA_BREACHED", "SLA_BREACHED");   // the agent still is
+    }
+
     // ---- helpers ----
+
+    private User leaderOf(User member)
+    {
+        User leader = newUser(Role.TEAM_LEADER);
+        member.assignTeamLeader(leader);
+        userRepository.save(member);
+        return leader;
+    }
+
+    private ResultActions search() throws Exception
+    {
+        return mockMvc.perform(get("/api/customers/search?q=000000000").header(HttpHeaders.AUTHORIZATION, token));
+    }
 
     /** Publishes the way the real publishers do: inside the transaction that changes the data. */
     private void publish(Object event)
@@ -229,6 +308,11 @@ class NotificationEventListenerIntegrationTest
 
     private User newUser()
     {
+        return newUser(Role.AGENT);
+    }
+
+    private User newUser(Role role)
+    {
         StringBuilder letters = new StringBuilder();
         for (int i = 0; i < 10; i++) {
             letters.append((char) ('a' + ThreadLocalRandom.current().nextInt(26)));
@@ -236,6 +320,6 @@ class NotificationEventListenerIntegrationTest
         String username = "listener." + letters;
         String mobile = String.format("+2094%08d", ThreadLocalRandom.current().nextInt(100_000_000));
         return userRepository.save(new User(username, "$2a$10$unused", "E9 Notification Test",
-                username + "@test.local", mobile, Role.AGENT));
+                username + "@test.local", mobile, role));
     }
 }

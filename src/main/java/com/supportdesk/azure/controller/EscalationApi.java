@@ -28,7 +28,8 @@ public interface EscalationApi
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Escalate the ticket to SRE",
-            description = "Reason and urgency are required. The ticket moves from TROUBLESHOOTING to ESCALATED, and an "
+            description = "Reason and urgency are required. The ticket moves from TROUBLESHOOTING to ESCALATED (or is "
+                    + "already ESCALATED because its guide ended in Escalate), and an "
                     + "Azure DevOps work item is queued in the same transaction (syncStatus PENDING). The work item "
                     + "carries the ticket ID and URL, a masked customer token, platform, service, category, error code, "
                     + "summary, log snapshot, correlation ID, priority, SLA, guide path and reason; never CIF, national "

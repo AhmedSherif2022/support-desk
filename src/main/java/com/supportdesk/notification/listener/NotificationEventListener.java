@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import java.util.Optional;
 import com.supportdesk.azure.event.SreUpdateRequestedEvent;
 import com.supportdesk.customer.event.SearchRateLimitedEvent;
 import java.util.List;
@@ -85,6 +84,12 @@ public class NotificationEventListener
 
     private void send(List<NotificationRecipients.Delivery> deliveries)
     {
-        deliveries.forEach(d -> notificationService.notifyUsers(d.recipients(), d.message()));
+        for (NotificationRecipients.Delivery delivery : deliveries) {
+            try {
+                notificationService.notifyUsers(delivery.recipients(), delivery.message());
+            } catch (RuntimeException e) {      // the agent's failed: the leader must still hear it
+                log.error("Notification {} was not saved", delivery.message().type(), e);
+            }
+        }
     }
 }

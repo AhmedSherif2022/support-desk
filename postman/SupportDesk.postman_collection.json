@@ -12,7 +12,7 @@
     { "key": "baseUrl", "value": "http://localhost:8080" },
     { "key": "agentUsername", "value": "mona.hassan" },
     { "key": "adminUsername", "value": "youssef.waleed" },
-    { "key": "lockUsername", "value": "nour.ibrahim" },
+    { "key": "lockUsername", "value": "postman.lock" },
     { "key": "plainPasswordAllowed", "value": "true" },
     { "key": "lockRetryAfter", "value": "" },
     { "key": "lockCountdown", "value": "" },
@@ -48,7 +48,9 @@
     { "key": "reviewerUsername", "value": "nour.ibrahim" },
     { "key": "reviewerAccessToken", "value": "" },
     { "key": "e7GuideId", "value": "" },
-    { "key": "e7PublishAt", "value": "" }
+    { "key": "e7PublishAt", "value": "" },
+    { "key": "leaderUsername", "value": "laila.farouk" },
+    { "key": "leaderAccessToken", "value": "" }
   ],
   "item": [
     {
@@ -86,7 +88,7 @@
             "pm.test('200 OK', () => pm.response.to.have.status(200));",
             "const body = pm.response.json();",
             "pm.test('Mona is an AGENT', () => pm.expect(body.role).to.eql('AGENT'));",
-            "pm.test('Agent screens, in menu order', () => pm.expect(body.allowedScreens).to.eql(['HOME', 'CUSTOMER_SEARCH', 'MY_TICKETS', 'NOTIFICATIONS']));"
+            "pm.test('Agent screens, in menu order', () => pm.expect(body.allowedScreens).to.eql(['HOME', 'CUSTOMER_SEARCH', 'MY_TICKETS', 'REVIEW_TICKETS', 'NOTIFICATIONS']));"
           ] } }],
           "request": {
             "method": "GET",
@@ -227,7 +229,7 @@
           "name": "Lock the account (5th wrong password)",
           "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
             "// 4 wrong passwords first (attemptsLeft 4, 3, 2, 1); this request is the 5th, which locks the account.",
-            "// If nour is still locked from a run in the last 15 minutes, these get 423 too and the tests still hold.",
+            "// If the name is still locked from a run in the last 15 minutes, these get 423 too and the tests still hold.",
             "const url = pm.collectionVariables.get('baseUrl') + '/api/auth/login';",
             "const seen = [];",
             "const wrong = (left) => {",
@@ -252,7 +254,7 @@
             "pm.test('Retry-After header matches', () => pm.expect(pm.response.headers.get('Retry-After')).to.eql(String(body.retryAfterSeconds)));",
             "pm.collectionVariables.set('lockRetryAfter', body.retryAfterSeconds);",
             "const countdown = JSON.parse(pm.collectionVariables.get('lockCountdown') || '[]');",
-            "// All 423 means nour was still locked from a run in the last 15 minutes.",
+            "// All 423 means the name was still locked from a run in the last 15 minutes.",
             "pm.test('The 4 wrong passwords counted down 4, 3, 2, 1', () => {",
             "  if (countdown.every(c => c === 423)) return;",
             "  pm.expect(countdown).to.eql([4, 3, 2, 1]);",
@@ -264,7 +266,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "url": "{{baseUrl}}/api/auth/login",
             "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{lockUsername}}\",\n  \"password\": \"wrong-password\"\n}" },
-            "description": "Locks nour (REVIEWER, used nowhere else) for 15 minutes. The 423 body carries retryAt and retryAfterSeconds, plus a Retry-After header, so the login screen can show a countdown."
+            "description": "Locks a username that does not exist, which behaves exactly like a real one, so no later folder loses its login for 15 minutes. The 423 body carries retryAt and retryAfterSeconds, plus a Retry-After header, so the login screen can show a countdown."
           }
         },
         {
@@ -1163,14 +1165,14 @@
           }
         },
         {
-          "name": "Review queue is for reviewers only",
+          "name": "Tickets waiting for review (agents and reviewers)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('403 Forbidden for an agent', () => pm.response.to.have.status(403));"
+                  "pm.test('200 for an agent', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -1179,7 +1181,7 @@
             "method": "GET",
             "url": "{{baseUrl}}/api/review/tickets",
             "header": [],
-            "description": "GET /api/review/tickets and POST /api/review/tickets/{number}/steps (REVIEWER_APPROVES, REVIEWER_REJECTS with a reason) belong to the Reviewer. Tickets reach In Review through Epic 5's system steps."
+            "description": "GET /api/review/tickets and POST /api/review/tickets/{number}/steps (REVIEWER_APPROVES, REVIEWER_REJECTS with a reason) belong to the Agent and the Reviewer. Tickets reach In Review when SRE resolves the work item (E5-S4)."
           }
         },
         {
@@ -3224,8 +3226,8 @@
                 "exec": [
                   "pm.test('200 OK', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('Eight fixed rows', () => {",
-                  "    pm.expect(body.services).to.have.lengthOf(8);",
+                  "pm.test('Eleven fixed rows', () => {",
+                  "    pm.expect(body.services).to.have.lengthOf(11);",
                   "    pm.expect(body).to.include.all.keys('dataStale', 'evaluatedAt', 'monitorLastActivityAt', 'windowMinutes', 'minCustomers', 'services');",
                   "    const names = body.services.map(row => row.service + ' ' + row.platform);",
                   "    ['AUTH', 'PAYMENTS', 'CARDS', 'TRANSFERS'].forEach(service => {",
@@ -4109,7 +4111,7 @@
     },
     {
       "name": "12. Guide authoring and review (E7)",
-      "description": "Write a guide, send it back, approve it live, schedule the next version and try a rollback. The guide is matched to LOGIN_FAILED on WEB only, so the E4 MOBILE tickets never see it. v2 goes live by itself an hour after the run (the publish job). Agents hear about each publish on GET /api/guides/updates (server-sent events; Postman cannot hold that stream open, use Swagger or curl -N).",
+      "description": "Write a guide, send it back, approve it live, schedule the next version and try a rollback. The guide is matched to LOGIN_FAILED on WEB only, so the E4 MOBILE tickets never see it. v2 goes live by itself an hour after the run (the publish job). Agents hear about each publish on GET /api/notifications/stream (see folder 13).",
       "item": [
         {
           "name": "Login as youssef (GUIDE_ADMIN)",
@@ -4800,6 +4802,285 @@
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/api/admin/guides/{{e7GuideId}}/versions/1/rollback"
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Notifications (E9)",
+      "description": "The Team Leader role, the unread badge, the list, and the live stream's rules. Run folder 12 first: publishing its guide notifies every agent.",
+      "item": [
+        {
+          "name": "Login as mona (AGENT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('accessToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{agentUsername}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login as laila (TEAM_LEADER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('leaderAccessToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{leaderUsername}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "What a Team Leader may open",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('three screens', () => pm.expect(pm.response.json().allowedScreens).to.eql(['HOME', 'MY_TEAM', 'NOTIFICATIONS']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leaderAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        },
+        {
+          "name": "Badge and Home: unread count and latest 4",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('unread, at least the guide published in folder 12', () => pm.expect(body.unreadCount > 0).to.eql(true));",
+                  "pm.test('at most 4', () => pm.expect(body.latestUnread.length <= 4).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications/summary"
+          }
+        },
+        {
+          "name": "Open the list: everything becomes read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('includes the guide update', () => pm.expect(pm.response.json().items.map(i => i.type)).to.include('GUIDE_UPDATED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications?size=5"
+          }
+        },
+        {
+          "name": "The badge is now 0",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('0 unread', () => pm.expect(pm.response.json().unreadCount).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications/summary"
+          }
+        },
+        {
+          "name": "Live stream: a bad Last-Event-ID is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('REQUEST_ERROR', () => pm.expect(pm.response.json().code).to.eql('REQUEST_ERROR'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Last-Event-ID",
+                "value": "abc"
+              }
+            ],
+            "url": "{{baseUrl}}/api/notifications/stream",
+            "description": "The stream itself never ends, so the Collection Runner cannot run it. Try it with: curl -N -H \"Authorization: Bearer <token>\" {{baseUrl}}/api/notifications/stream"
+          }
+        },
+        {
+          "name": "Live stream needs a login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/notifications/stream"
+          }
+        },
+        {
+          "name": "The old guide stream is gone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/guides/updates"
           }
         }
       ]

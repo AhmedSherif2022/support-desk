@@ -78,7 +78,7 @@ public interface GuideAdminApi
             description = "Stores the tree (steps, answers, routes, hints, outcomes, start step) and the match rules. "
                     + "Only a DRAFT can be saved. Returns the validator's problems on every save: a tree with a missing "
                     + "start, an empty question or answer, a route to nowhere or a loop is refused with 422 and the "
-                    + "list; an UNREACHABLE step is saved and listed, and blocks only the submit.")
+                    + "list; an UNREACHABLE step or an EMPTY_OUTCOME is saved and listed, and blocks only the submit.")
     @ApiResponse(responseCode = "200", description = "Saved; problems may list UNREACHABLE steps")
     @ApiResponse(responseCode = "404", description = "GUIDE_VERSION_NOT_FOUND",
             content = @Content(schema = @Schema(implementation = ApiError.class)))

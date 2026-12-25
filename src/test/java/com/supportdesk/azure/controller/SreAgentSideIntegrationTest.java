@@ -303,6 +303,33 @@ class SreAgentSideIntegrationTest
                 .andExpect(jsonPath("$.message").value("A new SRE work item will be created for this ticket."));
     }
 
+    /** Login tickets are in the category AUTHENTICATION, their incidents are stored under the service AUTH. */
+    @Test
+    void aLoginTicketJoinsItsIncident_untilSreHasFinishedIt() throws Exception
+    {
+        String code = uniqueErrorCode();
+        long ticket = troubleshootingTicket(code);
+        jdbc.update("UPDATE tickets SET category_id = (SELECT id FROM ticket_categories WHERE code = 'LOGIN_FAILED') "
+                + "WHERE ticket_number = ?", ticket);
+        long incident = openIncident(code);
+        jdbc.update("UPDATE incident SET service = 'AUTH', azure_state = 'Active' WHERE id = ?", incident);
+        preview(ticket).andExpect(jsonPath("$.joinsIncident").value(true)).andExpect(jsonPath("$.incidentId").value(incident));
+
+        // Still OPEN in the portal, but its work item is done: joining it would never reach SRE.
+        jdbc.update("UPDATE incident SET azure_state = 'Resolved' WHERE id = ?", incident);
+        preview(ticket).andExpect(jsonPath("$.joinsIncident").value(false));
+    }
+
+    @Test
+    void aTicketGroupedIntoAnOpenIncidentJoinsIt_whateverItsOwnCode() throws Exception
+    {
+        long ticket = troubleshootingTicket();
+        long incident = openIncident(uniqueErrorCode());
+        jdbc.update("INSERT INTO incident_ticket (incident_id, ticket_id, linked_at) "
+                + "SELECT ?, id, now() FROM tickets WHERE ticket_number = ?", incident, ticket);
+        preview(ticket).andExpect(jsonPath("$.joinsIncident").value(true)).andExpect(jsonPath("$.incidentId").value(incident));
+    }
+
     @Test
     void onlyAgentsSeeThePanel() throws Exception
     {
@@ -312,6 +339,12 @@ class SreAgentSideIntegrationTest
     }
 
     // ---- helpers ----
+
+    private ResultActions preview(long ticket) throws Exception
+    {
+        return mockMvc.perform(get("/api/tickets/" + ticket + "/escalation/preview").header(HttpHeaders.AUTHORIZATION, agent))
+                .andExpect(status().isOk());
+    }
 
     private long escalateAndSync(long ticket) throws Exception
     {

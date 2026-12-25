@@ -21,6 +21,7 @@ import com.supportdesk.guide.exception.GuideRunNotFoundException;
 import com.supportdesk.guide.repository.GuideFeedbackRepository;
 import com.supportdesk.guide.repository.GuideRunRepository;
 import com.supportdesk.ticket.listener.TicketAuditListener;
+import com.supportdesk.ticket.enums.TicketStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -49,7 +50,8 @@ public class GuideFeedbackService
     public GuideFeedbackDto flag(Long runId, FlagStepRequest request)
     {
         GuideRun run = runs.findById(runId).orElseThrow(() -> new GuideRunNotFoundException(runId));
-        if (run.isActive()) {
+        // A run the agent left by escalating or fixing by hand never ends by itself, but it is over.
+        if (run.isActive() && run.getTicket().getStatus() == TicketStatus.TROUBLESHOOTING) {
             throw new BusinessRuleException(ErrorCode.GUIDE_RUN_STILL_ACTIVE,
                     "Guide run " + runId + " is still in progress. Finish it before flagging a step.");
         }

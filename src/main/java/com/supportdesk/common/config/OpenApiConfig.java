@@ -43,7 +43,7 @@ import org.springframework.context.annotation.Configuration;
                         The monitor job turns error rows into tickets every minute (every 15 minutes in production) and groups mass failures into incidents. Agents read `GET /api/incidents` (OPEN by default), `GET /api/incidents/{id}` and `GET /api/incidents/{id}/tickets`. A Guide Admin runs the job at once with `POST /api/admin/monitor/run`, reads its runs at `GET /api/admin/monitor/runs`, and sets the thresholds at `GET`/`PUT /api/admin/incident-settings`. The service-health window is separate: `GET`/`PUT /api/admin/service-health-settings` (defaults 5 distinct customers, 15 minutes). Each incident's trail (`INCIDENT_CREATED`, then `INCIDENT_TICKETS_LINKED` for every later wave) is at `GET /api/audit/logs?entity=INCIDENT&entityId={id}`.
 
                         **Notifications** (E9, every role)
-                        `GET /api/notifications/summary` gives the nav badge and Home: the unread count and the latest 4 unread. `GET /api/notifications` is the list; opening it marks everything read.
+                        `GET /api/notifications/summary` gives the nav badge and Home: the unread count and the latest 4 unread. `GET /api/notifications` is the list; opening it marks everything read. `GET /api/notifications/stream` is the live stream: new notifications, and guide publishes for agents.
 
                         **Errors** always come back as `{code, message, fieldErrors, path, timestamp}`; login lockouts and limits add `retryAt`, `retryAfterSeconds` and `attemptsLeft` when they apply.
                         `401 UNAUTHORIZED` means no or expired token; `403 FORBIDDEN` means your role may not open that area

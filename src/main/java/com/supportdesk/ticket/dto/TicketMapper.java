@@ -15,9 +15,9 @@ public final class TicketMapper
     }
 
     public static TicketDto toDto(Ticket t, List<TicketStep> availableSteps, SlaSnapshot sla, boolean guideAvailable,
-                                  Long activeGuideRunId, boolean inIncident)
+                                  Long activeGuideRunId, boolean inIncident, boolean notSentToSre)
     {
-        NextAction next = NextAction.resolve(t.getStatus(), sla.state(), guideAvailable, inIncident);
+        NextAction next = NextAction.resolve(t.getStatus(), sla.state(), guideAvailable, inIncident, notSentToSre);
         return new TicketDto(t.getId(), t.displayNumber(), t.getTitle(), t.getDescription(),
                 t.getCustomer().getCif(), t.getCustomer().getFullName(),
                 t.getCategory().fullName(), t.getCategory().getCode(), t.getPriority(),

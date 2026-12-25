@@ -47,7 +47,10 @@ public final class GuideReviewDtos
                     example = "2026-12-20T07:00:00Z", nullable = true) Instant publishAt,
             @Size(max = 1000) @Schema(description = "Required for SEND_BACK: what the author should change. "
                     + "Optional on approval.", example = "Ask about the network before escalating.", nullable = true)
-            String note)
+            String note,
+            @Schema(description = "The submittedAt of the diff you read. Send it, so a version that was changed and "
+                    + "submitted again meanwhile is refused with 409 instead of being approved unseen.", nullable = true)
+            Instant submittedAt)
     {
     }
 

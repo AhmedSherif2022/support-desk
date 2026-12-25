@@ -11,6 +11,7 @@ import com.supportdesk.ticket.entity.Ticket;
 import com.supportdesk.ticket.enums.TicketOrigin;
 import com.supportdesk.ticket.event.TicketCreatedEvent;
 import com.supportdesk.ticket.repository.TicketRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -48,6 +49,7 @@ public class OpenIncidentLinker
     private final IncidentTicketRepository incidentTicketRepository;
     private final AuditService auditService;
     private final JdbcTemplate jdbc;
+    private final EntityManager entityManager;
     private final Clock clock;
 
 
@@ -78,6 +80,10 @@ public class OpenIncidentLinker
         }
 
         Incident incident = open.get();
+        entityManager.refresh(incident);        // read before the lock: another ticket may have joined it meanwhile
+        if (incident.getStatus() != IncidentStatus.OPEN) {
+            return Optional.empty();
+        }
         incidentTicketRepository.save(new IncidentTicket(incident, ticket, clock.instant()));
         ticket.raisePriorityToCritical();
         incidentTicketRepository.flush();

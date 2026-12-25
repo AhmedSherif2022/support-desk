@@ -13,7 +13,7 @@ public record LoginRequest
 
         @Schema(description = "SHA-256 of the password as 64 hex characters, made in the browser so the password itself "
                 + "is never sent. Only the local profile also accepts the plain password.",
-                example = "a109e36947ad56de1dca1cc49f0ef8ac9ad9a7b1aa0df41fb3c4cb73c1ff01ea")   // SHA-256 of the local seed password Password123!
+                example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")   // of no account: this page is public
         @NotBlank(message = "Password is required.")
         @Size(max = 200, message = "Password is too long.")
         String password

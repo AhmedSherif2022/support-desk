@@ -4,6 +4,7 @@ import com.supportdesk.audit.enums.AuditAction;
 import com.supportdesk.audit.service.AuditService;
 import java.util.Map;
 import com.supportdesk.auth.entity.User;
+import com.supportdesk.auth.event.UserLoggedOutEvent;
 import com.supportdesk.auth.service.CurrentUserService;
 import com.supportdesk.common.enums.ErrorCode;
 import com.supportdesk.common.exception.BusinessRuleException;
@@ -14,6 +15,7 @@ import com.supportdesk.customer.enums.VerificationCheck;
 import com.supportdesk.customer.exception.CallerNotVerifiedException;
 import com.supportdesk.customer.repository.CallerVerificationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
@@ -104,7 +106,14 @@ public class CallerVerificationService
 
     private void endActive(Long agentId, Customer customer, Instant now)
     {
-        findActive(agentId, customer).ifPresent(v -> v.end(now));     // saved at the end of the transaction
+        verificationRepository.endAll(agentId, customer.getId(), now);
+    }
+
+    /** E2: a verification lasts for the session, so it ends with it (in the logout transaction). */
+    @EventListener
+    public void onLogout(UserLoggedOutEvent loggedOut)
+    {
+        verificationRepository.endAllOfAgent(loggedOut.userId(), clock.instant());
     }
 
     private static VerificationStatusDto toDto(Customer customer, CallerVerification v)

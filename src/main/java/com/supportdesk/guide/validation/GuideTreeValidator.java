@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -27,6 +28,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class GuideTreeValidator implements GuideValidator
 {
+    /** What a run can store: troubleshooting_answers and the run's outcome_key, then ticket_contacts.note. */
+    private static final int MAX_KEY = 60;
+    private static final int MAX_SCRIPT = 2000 - "Told customer: ".length();
+
     private final ObjectMapper objectMapper;
 
     @Override
@@ -60,6 +65,7 @@ public class GuideTreeValidator implements GuideValidator
         for (Map.Entry<String, JsonNode> step : steps.entrySet()) {
             problems.addAll(stepProblems(step.getKey(), step.getValue(), steps.keySet(), outcomes));
         }
+        children(tree.get("outcomes")).forEach((key, outcome) -> problems.addAll(outcomeProblems(key, outcome)));
         problems.addAll(loopProblems(steps));
         if (startExists) {
             // Without a start step every step would be unreachable, which only repeats MISSING_START.
@@ -68,9 +74,33 @@ public class GuideTreeValidator implements GuideValidator
         return problems;
     }
 
+    /** The agent reads the script to the customer and it is logged on the ticket: a run cannot store an overlong one. */
+    private static List<GuideProblem> outcomeProblems(String key, JsonNode outcome)
+    {
+        List<GuideProblem> problems = new ArrayList<>();
+        String script = text(outcome.get("customerScript"));
+        if (text(outcome.get("result")) == null || script == null) {
+            problems.add(GuideProblem.of(GuideProblemType.EMPTY_OUTCOME, null,
+                    "Outcome '" + key + "' needs a result text and a customer script."));
+        }
+        if (script != null && script.length() > MAX_SCRIPT) {
+            problems.add(GuideProblem.of(GuideProblemType.TOO_LONG, null, "The customer script of outcome '" + key
+                    + "' is longer than " + MAX_SCRIPT + " characters."));
+        }
+        tooLong("Outcome", key, null).ifPresent(problems::add);
+        return problems;
+    }
+
+    private static Optional<GuideProblem> tooLong(String what, String key, String stepKey)
+    {
+        return key.length() <= MAX_KEY ? Optional.empty() : Optional.of(GuideProblem.of(GuideProblemType.TOO_LONG,
+                stepKey, what + " key '" + key + "' is longer than " + MAX_KEY + " characters."));
+    }
+
     private static List<GuideProblem> stepProblems(String key, JsonNode step, Set<String> stepKeys, Set<String> outcomeKeys)
     {
         List<GuideProblem> problems = new ArrayList<>();
+        tooLong("Step", key, key).ifPresent(problems::add);
         if (text(step.get("question")) == null) {
             problems.add(GuideProblem.of(GuideProblemType.EMPTY_QUESTION, key, "Step '" + key + "' has no question."));
         }
@@ -86,6 +116,7 @@ public class GuideTreeValidator implements GuideValidator
                         "Step '" + key + "' has an answer without a key or a label."));
                 continue;
             }
+            tooLong("Answer", answerKey, key).ifPresent(problems::add);
             String next = text(answer.get("next"));
             String outcome = text(answer.get("outcome"));
             if (next == null && outcome == null) {

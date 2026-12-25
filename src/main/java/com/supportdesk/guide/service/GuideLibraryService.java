@@ -5,6 +5,7 @@ import com.supportdesk.common.exception.ApiException;
 import com.supportdesk.guide.dto.GuideLibraryDtos.GuideLibraryDetailDto;
 import com.supportdesk.guide.dto.GuideLibraryDtos.GuideLibraryItemDto;
 import com.supportdesk.guide.dto.GuideLibraryDtos.GuideProblemDto;
+import com.supportdesk.guide.dto.GuideLibraryDtos.GuideVersionRowDto;
 import com.supportdesk.guide.dto.GuideLibraryDtos.GuideVersionViewDto;
 import com.supportdesk.guide.dto.GuideLibraryDtos.MatchRulesDto;
 import com.supportdesk.guide.entity.Guide;
@@ -71,7 +72,9 @@ public class GuideLibraryService
         RunStats stats = runStats().getOrDefault(guideId, RunStats.NONE);
         return new GuideLibraryDetailDto(guide.getId(), guide.getTitle(), description(guide), matchRules(guide),
                 stats.runs(), stats.completedRuns(), stats.resolveRatePercent(),
-                live == null ? null : view(live), open == null ? null : view(open));
+                live == null ? null : view(live), open == null ? null : view(open),
+                found.stream().map(version -> new GuideVersionRowDto(version.getVersionNumber(), version.getState(),
+                        version.getPublishedAt())).toList());
     }
 
     /** GET /api/admin/guides/{id}/versions/{v}/problems: what is wrong with one stored version. */

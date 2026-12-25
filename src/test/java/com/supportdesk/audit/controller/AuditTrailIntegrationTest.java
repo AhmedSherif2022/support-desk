@@ -112,6 +112,23 @@ class AuditTrailIntegrationTest
                 && row.getAction() == AuditAction.USER_LOCKED && ghost.equals(row.getUsername()));
     }
 
+    /** Behind a proxy the client can choose this text: too long for the column, it must not undo the lock. */
+    @Test
+    void anOverlongClientAddressDoesNotStopTheLockout() throws Exception
+    {
+        User agent = newUser(Role.AGENT);
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"" + agent.getUsername() + "\",\"password\":\"wrong\"}")
+                            .with(request -> {
+                                request.setRemoteAddr("9".repeat(60));
+                                return request;
+                            }))
+                    .andExpect(attempt < 5 ? status().isUnauthorized() : status().isLocked());
+        }
+        assertThat(onlyNewRow(AuditAction.USER_LOCKED).getIpAddress()).hasSize(45);
+    }
+
     @Test
     void fifthWrongPasswordLocksTheAccountAndIsAudited() throws Exception
     {

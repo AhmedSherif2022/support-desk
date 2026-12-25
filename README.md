@@ -17,6 +17,7 @@ SRE has no portal stories: SRE works in Azure DevOps, and the portal reacts to i
 | Customer Service Agent | Agent      | Portal — calls, tickets, guides     |
 | Guide Admin (author)   | Admin      | Portal — guides, rules, triage      |
 | Guide Admin (reviewer) | Reviewer   | Portal — approves guides, SRE fixes |
+| Team Leader            | Leader     | Portal — notifications              |
 | SRE                    | SRE        | Azure DevOps only                   |
 | System                 | System     | Monitor job, outbox worker, webhook |
 
@@ -47,7 +48,39 @@ SRE has no portal stories: SRE works in Azure DevOps, and the portal reacts to i
 - [E8 Triage, analytics and feedback](#e8-triage-analytics-and-feedback)
 - [E9 Notifications](#e9-notifications)
 - [E10 Platform and non-functional](#e10-platform-and-non-functional)
+- [Run and configure the backend](#run-and-configure-the-backend)
 - [Backend API](#backend-api)
+
+## Run and configure the backend
+
+You need JDK 21 or newer and Docker.
+
+```bash
+docker compose up -d      # PostgreSQL on localhost:5434
+./mvnw spring-boot:run    # http://localhost:8080, profile "local", with demo data
+./mvnw test               # uses the same local database, never a hosted one
+```
+
+Demo staff on the local profile, password `Password123!`: `mona.hassan` (Agent), `youssef.waleed` (Guide Admin), `nour.ibrahim` (Reviewer), `laila.farouk` (Team Leader, leads Mona).
+
+Production (`SPRING_PROFILES_ACTIVE=prod`, set by the Dockerfile) reads these variables:
+
+| Variable | Needed | What happens without it |
+|---|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Yes | The app does not start. `DB_URL` is a JDBC URL: `jdbc:postgresql://…` |
+| `JWT_SECRET` | Yes | The app does not start. Base64 of at least 32 random bytes |
+| `CORS_ALLOWED_ORIGINS` | For a deployed frontend | Only `localhost` frontends can call the API |
+| `PORTAL_BASE_URL` | For escalation | Work items link to `localhost` |
+| `AZURE_MODE` | For escalation | `OFF`: escalations stay pending. `REST` also needs `AZURE_ORG`, `AZURE_PROJECT` and `AZURE_PAT`, or the app does not start |
+| `AZURE_WEBHOOK_SECRET` | For SRE updates | Every webhook call is refused with 401 |
+
+There is no screen to create staff. To make a Team Leader in production, run this once per leader, with your own values:
+
+```sql
+UPDATE users SET role = 'TEAM_LEADER' WHERE username = 'the.leader';
+UPDATE users SET team_leader_id = (SELECT id FROM users WHERE username = 'the.leader')
+WHERE username IN ('first.agent', 'second.agent') AND role = 'AGENT';
+```
 
 ## Backend API
 
@@ -71,7 +104,9 @@ The full reference, with every field and error code, is Swagger UI at `/swagger-
 | `POST /api/admin/guide-feedback/{id}/done` | Guide Admin | Mark done: the flag becomes `RESOLVED`, audited as `GUIDE_FEEDBACK_RESOLVED`. A second click changes nothing (E8-S3). |
 | `POST /api/review/guides/{id}/versions/{v}/decision` | Reviewer | Decides on a version `IN_REVIEW` (or sends back a `SCHEDULED` one before it goes live): `APPROVE_NOW` publishes it (it becomes `LIVE`, the live version it replaces becomes `RETIRED`, its match rules become the guide's, audited `GUIDE_PUBLISHED`); `APPROVE_SCHEDULED` with a future `publishAt` makes it `SCHEDULED` (audited `GUIDE_SCHEDULED`) and a job publishes it then; `SEND_BACK` needs a `note` and returns it to `DRAFT` (audited `GUIDE_SENT_BACK`). Runs already started keep their version. 403 `SELF_APPROVAL_BLOCKED` when you wrote it (audited `GUIDE_SELF_APPROVAL_BLOCKED`), 409 `GUIDE_NOT_IN_REVIEW`, 422 `GUIDE_HAS_PROBLEMS` (E7-S6). |
 | `POST /api/admin/guides/{id}/versions/{v}/rollback` | Guide Admin | Copies a `RETIRED` version's tree and match rules into a new `DRAFT`, which goes through submit and review like any change. 409 `GUIDE_NOT_RETIRED`, or `GUIDE_DRAFT_ALREADY_OPEN` while the guide has a version in draft, review or scheduled; audited `GUIDE_ROLLED_BACK` (E7-S7). |
-| `GET /api/guides/updates` | Agent | Server-sent events: a `guide-updated` event (guide id, title, version, time) after each publish, so the screen reloads its recommendations. Read it with `fetch` and the `Authorization` header (not `EventSource`, never a token in the URL); the stream closes after 30 minutes, reconnect (E7-S7). |
+| `GET /api/notifications` | Every role | My notifications, newest first, paged. Asking for the first page marks all of mine read; the rows still say which were new (E9-S1). |
+| `GET /api/notifications/summary` | Every role | For the nav badge and Home: the unread count and the latest 4 unread. Marks nothing read (E9-S1). |
+| `GET /api/notifications/stream` | Every role | Server-sent events, one stream per open tab: `notification` (each new one of mine, its id as the event id) and, for Agents, `guide-updated` after each publish. Reconnect with the last id in `Last-Event-ID` to get what was missed. Read it with `fetch` and the `Authorization` header (not `EventSource`, never a token in the URL). A heartbeat comment comes every 25 seconds; the stream ends after 30 minutes and at logout. Replaces `GET /api/guides/updates` (E9-S2, E7-S7). |
 
 Other changes:
 
@@ -608,9 +643,9 @@ As an Agent, I want notifications without refreshing, so that I see an incident 
 
 ### E9 tech tasks
 
-- [ ] Notification table and service (recipient by role or user).
-- [ ] WebSocket/SSE channel shared with guide publish events.
-- [ ] Event-to-recipient mapping config.
+- [x] Notification table and service (recipient by role or user).
+- [x] WebSocket/SSE channel shared with guide publish events.
+- [x] Event-to-recipient mapping config.
 
 ## E10 Platform and non-functional
 

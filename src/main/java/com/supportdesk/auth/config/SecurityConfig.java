@@ -55,7 +55,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     // 0. The second (async) dispatch of a request that was already authorized, e.g. when an SSE
-                    //    stream ends (E7-S7). The JWT filter does not run again on it, so it would be denied.
+                    //    stream ends (E9-S2). The JWT filter does not run again on it, so it would be denied.
                     auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
 
                     // 1. Open to everyone
@@ -85,7 +85,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language", "Last-Event-ID"));
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
