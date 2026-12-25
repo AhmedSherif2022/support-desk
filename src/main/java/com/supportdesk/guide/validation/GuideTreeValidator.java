@@ -87,6 +87,11 @@ public class GuideTreeValidator implements GuideValidator
             problems.add(GuideProblem.of(GuideProblemType.TOO_LONG, null, "The customer script of outcome '" + key
                     + "' is longer than " + MAX_SCRIPT + " characters."));
         }
+        String scriptAr = text(outcome.get("customerScriptAr"));
+        if (scriptAr != null && scriptAr.length() > MAX_SCRIPT) {
+            problems.add(GuideProblem.of(GuideProblemType.TOO_LONG, null, "The Arabic customer script of outcome '" + key
+                    + "' is longer than " + MAX_SCRIPT + " characters."));
+        }
         tooLong("Outcome", key, null).ifPresent(problems::add);
         return problems;
     }

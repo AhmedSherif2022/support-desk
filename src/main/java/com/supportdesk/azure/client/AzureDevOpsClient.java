@@ -22,6 +22,9 @@ public interface AzureDevOpsClient
     /** Reads a work item's current state (Member 2: reconciliation job). */
     WorkItem getWorkItem(long workItemId);
 
+    /** Returns normally when Azure DevOps answers and accepts our token (E10-S2: GET /health). Changes nothing. */
+    void ping();
+
 
     /**
      * What to create. Never contains CIF, national ID, mobile or the customer's name (E5-S1).

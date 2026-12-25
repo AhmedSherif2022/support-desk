@@ -65,14 +65,17 @@ public final class GuideDtos
             @Schema(description = "1-based. DELETE .../answers/{position} goes back to this step.", example = "1") int position,
             @Schema(example = "app-version") String stepKey,
             @Schema(example = "Is the app on the latest version?") String question,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String questionAr,
             @Schema(example = "yes") String answerKey,
-            @Schema(example = "Yes") String answerLabel)
+            @Schema(example = "Yes") String answerLabel,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String answerLabelAr)
     {
     }
 
     public record CurrentStepDto(
             @Schema(description = "Send this as stepKey when answering.", example = "other-device") String stepKey,
             @Schema(example = "Does login work on another device?") String question,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String questionAr,
             @Schema(description = "The answers to choose from; send one key as answerKey.") List<OptionDto> options,
             @Schema(description = "Set when the step has a hint for the ticket's error code.", nullable = true) HintDto hint,
             @Schema(description = "This step's number.", example = "2") int stepNumber,
@@ -81,13 +84,17 @@ public final class GuideDtos
     {
     }
 
-    public record OptionDto(@Schema(example = "no") String key, @Schema(example = "No") String label)
+    public record OptionDto(
+            @Schema(example = "no") String key,
+            @Schema(example = "No") String label,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String labelAr)
     {
     }
 
     public record HintDto(
             @Schema(description = "The answer the customer's logs point to.", example = "no") String answerKey,
-            @Schema(example = "The customer's logs show ERR_AUTH_503 on mobile only.") String text)
+            @Schema(example = "The customer's logs show ERR_AUTH_503 on mobile only.") String text,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String textAr)
     {
     }
 
@@ -95,7 +102,9 @@ public final class GuideDtos
             @Schema(example = "escalate-sre") String key,
             @Schema(example = "ESCALATE") OutcomeType type,
             @Schema(description = "What the agent found.", example = "Login fails everywhere with no known incident.") String result,
-            @Schema(description = "What to say to the customer.") String customerScript)
+            @Schema(description = "What to say to the customer.") String customerScript,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String resultAr,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String customerScriptAr)
     {
     }
 
@@ -111,7 +120,8 @@ public final class GuideDtos
             @Schema(example = "RESOLVED") OutcomeType outcomeType,
             @Schema(description = "The ticket's status after the outcome.", example = "RESOLVED")
             com.supportdesk.ticket.enums.TicketStatus ticketStatus,
-            @Schema(description = "Logged to Customer contact as \"Told customer: …\".") String customerScript)
+            @Schema(description = "Logged to Customer contact as \"Told customer: …\".") String customerScript,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String customerScriptAr)
     {
     }
 
@@ -137,6 +147,7 @@ public final class GuideDtos
             @Schema(example = "app-version") String stepKey,
             @Schema(description = "The question as it reads on that version.", example = "Is the app on version 5.2 or later?")
             String question,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String questionAr,
             @Schema(description = "Username of the agent who flagged it.", example = "mona.hassan") String agentUsername,
             @Schema(description = "Full name of the agent who flagged it.", example = "Mona Hassan") String agentName,
             @Schema(example = "This step is unclear") String comment,

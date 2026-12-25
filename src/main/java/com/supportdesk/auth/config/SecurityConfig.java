@@ -5,6 +5,7 @@ import com.supportdesk.auth.security.JwtAuthenticationFilter;
 import com.supportdesk.auth.security.Permissions;
 import com.supportdesk.auth.security.SecurityErrorWriter;
 import com.supportdesk.auth.service.JwtService;
+import com.supportdesk.common.web.CorrelationId;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -85,7 +86,9 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language", "Last-Event-ID"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language", "Last-Event-ID",
+                CorrelationId.HEADER));
+        config.setExposedHeaders(List.of(CorrelationId.HEADER));
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -3,6 +3,7 @@ package com.supportdesk.azure.client;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.supportdesk.azure.config.AzureDevOpsProperties;
 import com.supportdesk.azure.exception.AzureDevOpsException;
+import com.supportdesk.common.web.CorrelationId;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
@@ -39,6 +40,13 @@ public class RestAzureDevOpsClient implements AzureDevOpsClient
         this.http = builder
                 .baseUrl("https://dev.azure.com/" + props.organization() + "/" + props.project() + "/_apis")
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Basic " + basic)
+                .requestInterceptor((request, body, execution) -> {
+                    String correlationId = CorrelationId.current();
+                    if (correlationId != null) {
+                        request.getHeaders().set(CorrelationId.HEADER, correlationId);   // E10-S2
+                    }
+                    return execution.execute(request, body);
+                })
                 .build();
         this.workItemType = props.workItemType();
     }
@@ -93,6 +101,23 @@ public class RestAzureDevOpsClient implements AzureDevOpsClient
                     .body(JsonNode.class));
         } catch (RestClientException | IllegalStateException e) {
             throw new AzureDevOpsException("Azure DevOps get work item failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** Reads our work item type: the smallest call that needs the network, the project and a valid token. */
+    @Override
+    public void ping()
+    {
+        try {
+            JsonNode type = http.get()
+                    .uri("/wit/workitemtypes/{type}?" + API, workItemType)
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (type == null || !type.hasNonNull("name")) {
+                throw new IllegalStateException("Azure DevOps did not return the work item type");
+            }
+        } catch (RestClientException | IllegalStateException e) {
+            throw new AzureDevOpsException("Azure DevOps ping failed: " + e.getMessage(), e);
         }
     }
 

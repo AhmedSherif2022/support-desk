@@ -51,7 +51,7 @@ public final class Permissions
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",
-            "/actuator/health",
+            "/health",                 // E10-S2
             "/error");
 
 

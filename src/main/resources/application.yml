@@ -36,6 +36,10 @@ spring:
       pageable:
         max-page-size: 100            # e.g. GET /api/audit/logs?size=...
 
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "       # E10-S2; production logs JSON instead (application-prod.yml)
+
 supportdesk:
   auth:
     jwt-secret: ${JWT_SECRET}

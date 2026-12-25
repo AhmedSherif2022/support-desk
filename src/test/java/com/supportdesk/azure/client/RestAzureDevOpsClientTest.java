@@ -4,6 +4,7 @@ import com.supportdesk.azure.client.AzureDevOpsClient.WorkItem;
 import com.supportdesk.azure.client.AzureDevOpsClient.WorkItemRequest;
 import com.supportdesk.azure.config.AzureDevOpsProperties;
 import com.supportdesk.azure.exception.AzureDevOpsException;
+import com.supportdesk.common.web.CorrelationId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -95,6 +96,33 @@ class RestAzureDevOpsClientTest
         client.addComment(4711, "Any update?");
         assertThatThrownBy(() -> client.getWorkItem(4711)).isInstanceOf(AzureDevOpsException.class);
         azure.verify();
+    }
+
+    @Test
+    void everyCallCarriesTheCorrelationIdOfTheRequestBehindIt()
+    {
+        String id = CorrelationId.create();
+        azure.expect(requestTo(BASE + "/wit/workItems/4711/comments?api-version=7.1-preview.4"))
+                .andExpect(header(CorrelationId.HEADER, id))
+                .andRespond(withSuccess());
+
+        CorrelationId.runWith(id, () -> client.addComment(4711, "Any update?"));
+        azure.verify();
+    }
+
+    @Test
+    void pingAcceptsTheWorkItemTypeAndRefusesASignInPageOrAnError()
+    {
+        String url = BASE + "/wit/workitemtypes/Bug?api-version=7.1";
+        azure.expect(requestTo(url)).andRespond(withSuccess("{\"name\":\"Bug\"}", MediaType.APPLICATION_JSON));
+        // An expired token gets 203 with an HTML sign-in page, not 401.
+        azure.expect(requestTo(url)).andRespond(withStatus(HttpStatus.NON_AUTHORITATIVE_INFORMATION)
+                .contentType(MediaType.TEXT_HTML).body("<html>Sign in</html>"));
+        azure.expect(requestTo(url)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        client.ping();
+        assertThatThrownBy(client::ping).isInstanceOf(AzureDevOpsException.class);
+        assertThatThrownBy(client::ping).isInstanceOf(AzureDevOpsException.class);
     }
 
     @Test

@@ -157,10 +157,18 @@ public class GuideDiffService
             changes.add(GuideChange.step(GuideChangeType.STEP_REWORDED, key, before.question(), after.question(),
                     "Step '" + key + "' asks: " + after.question()));
         }
+        if (!Objects.equals(before.questionAr(), after.questionAr())) {
+            changes.add(GuideChange.step(GuideChangeType.STEP_REWORDED, key, before.questionAr(), after.questionAr(),
+                    "The Arabic question of step '" + key + "' changed."));
+        }
         for (Answer was : before.answers()) {
             after.answer(was.key()).filter(now -> !now.label().equals(was.label())).ifPresent(now ->
                     changes.add(GuideChange.answer(GuideChangeType.STEP_REWORDED, key, was.key(), was.label(),
                             now.label(), "Answer '" + was.key() + "' on step '" + key + "' now reads: " + now.label())));
+            after.answer(was.key()).filter(now -> !Objects.equals(now.labelAr(), was.labelAr())).ifPresent(now ->
+                    changes.add(GuideChange.answer(GuideChangeType.STEP_REWORDED, key, was.key(), was.labelAr(),
+                            now.labelAr(), "The Arabic text of answer '" + was.key() + "' on step '" + key
+                                    + "' changed.")));
         }
         if (!Set.copyOf(before.hints()).equals(Set.copyOf(after.hints()))) {
             changes.add(GuideChange.step(GuideChangeType.STEP_REWORDED, key, hints(before), hints(after),
@@ -203,6 +211,12 @@ public class GuideDiffService
         }
         if (!before.customerScript().equals(after.customerScript())) {
             parts.add("customer script");
+        }
+        if (!Objects.equals(before.resultAr(), after.resultAr())) {
+            parts.add("Arabic result");
+        }
+        if (!Objects.equals(before.customerScriptAr(), after.customerScriptAr())) {
+            parts.add("Arabic customer script");
         }
         String message = "Outcome '" + key + "' changed: " + String.join(", ", parts) + "."
                 + (typeChanged ? " Check this one: tickets ending here will now end as " + after.type() + "." : "");
@@ -248,13 +262,16 @@ public class GuideDiffService
 
     private static String describe(Outcome outcome)
     {
-        return outcome.type() + ": " + outcome.result() + " / Script: " + outcome.customerScript();
+        return outcome.type() + ": " + outcome.result() + " / Script: " + outcome.customerScript()
+                + (outcome.resultAr() == null ? "" : " / Arabic: " + outcome.resultAr())
+                + (outcome.customerScriptAr() == null ? "" : " / Arabic script: " + outcome.customerScriptAr());
     }
 
     private static String hints(Step step)
     {
         return step.hints().isEmpty() ? null : String.join("; ", step.hints().stream()
-                .map(hint -> hint.errorCode() + " → '" + hint.answerKey() + "': " + hint.text())
+                .map(hint -> hint.errorCode() + " → '" + hint.answerKey() + "': " + hint.text()
+                        + (hint.textAr() == null ? "" : " / " + hint.textAr()))
                 .sorted().toList());
     }
 

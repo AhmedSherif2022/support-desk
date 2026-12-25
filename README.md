@@ -53,12 +53,18 @@ SRE has no portal stories: SRE works in Azure DevOps, and the portal reacts to i
 
 ## Run and configure the backend
 
-You need JDK 21 or newer and Docker.
+One command starts the backend and its database, with demo data. It needs only Docker:
 
 ```bash
-docker compose up -d      # PostgreSQL on localhost:5434
-./mvnw spring-boot:run    # http://localhost:8080, profile "local", with demo data
-./mvnw test               # uses the same local database, never a hosted one
+docker compose up --build    # http://localhost:8080 (Swagger UI), health on /health
+```
+
+To work on the code, run only the database in Docker and the backend from your IDE or Maven (JDK 21 or newer). Both ways use port 8080, so stop one before starting the other:
+
+```bash
+docker compose up -d postgres   # PostgreSQL on localhost:5434
+./mvnw spring-boot:run          # http://localhost:8080, profile "local", with demo data
+./mvnw test                     # uses the same local database, never a hosted one
 ```
 
 Demo staff on the local profile, password `Password123!`: `mona.hassan` (Agent), `youssef.waleed` (Guide Admin), `nour.ibrahim` (Reviewer), `laila.farouk` (Team Leader, leads Mona).
@@ -73,6 +79,7 @@ Production (`SPRING_PROFILES_ACTIVE=prod`, set by the Dockerfile) reads these va
 | `PORTAL_BASE_URL` | For escalation | Work items link to `localhost` |
 | `AZURE_MODE` | For escalation | `OFF`: escalations stay pending. `REST` also needs `AZURE_ORG`, `AZURE_PROJECT` and `AZURE_PAT`, or the app does not start |
 | `AZURE_WEBHOOK_SECRET` | For SRE updates | Every webhook call is refused with 401 |
+| `JOB_INTERVAL` | No | The background jobs run every 15 minutes, so a Neon database can sleep in between |
 
 There is no screen to create staff. To make a Team Leader in production, run this once per leader, with your own values:
 
@@ -81,6 +88,25 @@ UPDATE users SET role = 'TEAM_LEADER' WHERE username = 'the.leader';
 UPDATE users SET team_leader_id = (SELECT id FROM users WHERE username = 'the.leader')
 WHERE username IN ('first.agent', 'second.agent') AND role = 'AGENT';
 ```
+
+### Demo script
+
+About 5 minutes in Swagger UI, on a fresh database (`docker compose down -v` deletes the local one, then `docker compose up --build`). Wait until `/health` shows `error-monitor` as `OK`: the job has then read the 9 seeded errors.
+
+To sign in, call `POST /api/auth/login` with the username and `Password123!`, press **Authorize** and paste the `accessToken`.
+
+1. **The monitor worked alone.** As `youssef.waleed`, open `GET /api/admin/monitor/runs`. One run has `rowsRead` 9, `created` 7, `duplicates` 1, `grouped` 6 and `unknownCodes` 1.
+2. **An unknown error waits for a rule.** Still as Youssef, `GET /api/admin/triage` shows one ticket under `ERR_NEW_999`.
+3. **An outage is one incident.** As `mona.hassan`, `GET /api/incidents` shows one open incident for `ERR_AUTH_503` with 6 tickets, and `GET /api/service-health` shows AUTH on MOBILE as `DOWN`.
+4. **Escalate to SRE.** `GET /api/tickets/queue?chip=AUTO_CREATED` lists the new ticket "Card payment timed out". Pick it up with `POST /api/tickets/{number}/steps` and `{"step": "PICK_UP_TICKET"}`, then `POST /api/tickets/{number}/escalation` with `{"reason": "Payment times out on every try.", "urgency": "HIGH"}`. The answer says `PENDING`. Copy its `x-correlation-id` response header.
+5. **Azure got it.** Within 15 seconds, `GET /api/tickets/{number}/escalation` says `SYNCED` with a work item number. Azure DevOps is simulated in this setup.
+6. **One ID follows the whole story.** `docker compose logs backend` and search for the copied ID: Mona's request and the later call to Azure both carry it.
+
+### Logs and health
+
+- **Correlation ID (E10-S2)**: every response has an `X-Correlation-ID` header, every error body has the same `correlationId`, and every log line of the request carries it. A caller may send its own, if it is a UUID. Escalating stores the ID with the queued message: the later call to Azure DevOps sends it in the same header, and the work item shows it as "Portal request ID". Each background job run has its own ID.
+- **Logs**: production writes one JSON object per line. Search Railway by `correlationId`. The line "Request handled" has the method, route, status and duration; it shows `/api/customers/{cif}`, never the real CIF.
+- **`GET /health`** is public. `UP`, `DEGRADED` (Azure DevOps cannot be reached, or a job failed or is late; agents can still work) or `DOWN` with HTTP 503 (no database). Do not point an uptime monitor at it every few minutes in production: each check wakes the Neon database and uses its compute quota.
 
 ## Backend API
 
@@ -104,12 +130,14 @@ The full reference, with every field and error code, is Swagger UI at `/swagger-
 | `POST /api/admin/guide-feedback/{id}/done` | Guide Admin | Mark done: the flag becomes `RESOLVED`, audited as `GUIDE_FEEDBACK_RESOLVED`. A second click changes nothing (E8-S3). |
 | `POST /api/review/guides/{id}/versions/{v}/decision` | Reviewer | Decides on a version `IN_REVIEW` (or sends back a `SCHEDULED` one before it goes live): `APPROVE_NOW` publishes it (it becomes `LIVE`, the live version it replaces becomes `RETIRED`, its match rules become the guide's, audited `GUIDE_PUBLISHED`); `APPROVE_SCHEDULED` with a future `publishAt` makes it `SCHEDULED` (audited `GUIDE_SCHEDULED`) and a job publishes it then; `SEND_BACK` needs a `note` and returns it to `DRAFT` (audited `GUIDE_SENT_BACK`). Runs already started keep their version. 403 `SELF_APPROVAL_BLOCKED` when you wrote it (audited `GUIDE_SELF_APPROVAL_BLOCKED`), 409 `GUIDE_NOT_IN_REVIEW`, 422 `GUIDE_HAS_PROBLEMS` (E7-S6). |
 | `POST /api/admin/guides/{id}/versions/{v}/rollback` | Guide Admin | Copies a `RETIRED` version's tree and match rules into a new `DRAFT`, which goes through submit and review like any change. 409 `GUIDE_NOT_RETIRED`, or `GUIDE_DRAFT_ALREADY_OPEN` while the guide has a version in draft, review or scheduled; audited `GUIDE_ROLLED_BACK` (E7-S7). |
+| `GET /health` | Public | Database, Azure DevOps and background job status (E10-S2). |
 | `GET /api/notifications` | Every role | My notifications, newest first, paged. Asking for the first page marks all of mine read; the rows still say which were new (E9-S1). |
 | `GET /api/notifications/summary` | Every role | For the nav badge and Home: the unread count and the latest 4 unread. Marks nothing read (E9-S1). |
 | `GET /api/notifications/stream` | Every role | Server-sent events, one stream per open tab: `notification` (each new one of mine, its id as the event id) and, for Agents, `guide-updated` after each publish. Reconnect with the last id in `Last-Event-ID` to get what was missed. Read it with `fetch` and the `Authorization` header (not `EventSource`, never a token in the URL). A heartbeat comment comes every 25 seconds; the stream ends after 30 minutes and at logout. Replaces `GET /api/guides/updates` (E9-S2, E7-S7). |
 
 Other changes:
 
+- **Arabic guide text (E10-S4)**: every text in a guide tree can have an Arabic twin: `questionAr` on a step, `labelAr` on an answer, `textAr` on a hint, `resultAr` and `customerScriptAr` on an outcome. They are optional, and saved and reviewed with the version. The guide run, preview and flag responses return both languages; when the Arabic is null, show the English. The ticket's "Told customer" note keeps the English script.
 - **`activeGuideRunId` on the ticket** (`GET /api/tickets/{number}`): the unfinished guide run while the ticket is Troubleshooting, otherwise null. After a reload, reopen the run from it, because starting again gets 409 `GUIDE_RUN_ALREADY_ACTIVE` (E4-S2).
 - **`sort` on `GET /api/tickets`**: only `createdAt` (the default, newest first), `ticketNumber`, `priority`, `status` and `slaDueAt`. Any other field gets 400 `REQUEST_ERROR`.
 - **`sort` on `GET /api/tickets/queue`**: `SLA` (the default: paused last, then the highest SLA % used, the least time left, the lower id) or `PRIORITY` (paused last, then CRITICAL, HIGH, MEDIUM, LOW, ties in SLA order). The chip filters the sorted list. Any other value gets 400 `REQUEST_ERROR` (E3-S4).
@@ -683,8 +711,8 @@ As an Agent, I want the portal in Arabic, so that I work in my language.
 
 ### E10 tech tasks
 
-- [ ] Dockerfiles, docker-compose, seed scripts, README with demo script.
-- [ ] Logging with correlation ID filter; health endpoint; global exception handler.
-- [ ] OpenAPI documentation.
+- [ ] Dockerfiles, docker-compose, seed scripts, README with demo script (done for the backend and database; the frontend is not in it).
+- [x] Logging with correlation ID filter; health endpoint; global exception handler.
+- [x] OpenAPI documentation.
 - [ ] Accessibility checks in CI (axe) and contrast tokens.
 - [ ] i18n setup with RTL stylesheet.

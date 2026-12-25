@@ -26,6 +26,12 @@ public class OffAzureDevOpsClient implements AzureDevOpsClient
         throw off();
     }
 
+    @Override
+    public void ping()
+    {
+        throw off();
+    }
+
     private static AzureDevOpsException off()
     {
         return new AzureDevOpsException("Azure DevOps is not configured (supportdesk.azure.mode=OFF)");

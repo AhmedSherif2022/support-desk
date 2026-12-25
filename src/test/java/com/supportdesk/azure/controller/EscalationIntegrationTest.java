@@ -12,6 +12,7 @@ import com.supportdesk.azure.client.AzureDevOpsClient;
 import com.supportdesk.azure.client.AzureDevOpsClient.WorkItemRequest;
 import com.supportdesk.azure.client.FakeAzureDevOpsClient;
 import com.supportdesk.azure.service.OutboxWorker;
+import com.supportdesk.common.web.CorrelationId;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,6 +113,26 @@ class EscalationIntegrationTest
                 .doesNotContainIgnoringCase("ahmed ali");
         assertThat(newAudit(AuditAction.TICKET_ESCALATED)).extracting(AuditLog::getEntityId)
                 .contains(String.valueOf(ticket));
+    }
+
+    /** E10-S2: the ID of the agent's click is on the queued message and in the work item SRE reads. */
+    @Test
+    void theRequestsCorrelationIdReachesAzure() throws Exception
+    {
+        long ticket = troubleshootingTicket();
+        String id = CorrelationId.create();
+
+        mockMvc.perform(post("/api/tickets/" + ticket + "/escalation").header(HttpHeaders.AUTHORIZATION, agent)
+                        .header(CorrelationId.HEADER, id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Debited but not credited.\",\"urgency\":\"HIGH\"}"))
+                .andExpect(status().isCreated());
+        worker.runOnce();
+
+        assertThat(jdbc.queryForObject("SELECT correlation_id FROM azure_outbox WHERE idempotency_key = ?",
+                String.class, "TICKET-" + ticket)).isEqualTo(id);
+        long workItemId = ((Number) JsonPath.read(escalation(ticket).andReturn().getResponse().getContentAsString(),
+                "$.workItemId")).longValue();
+        assertThat(azure.requestFor(workItemId).descriptionHtml()).contains("Portal request ID: " + id);
     }
 
     /** E4-S3 then E5-S1: the guide moves the ticket to Escalated, and the dialog still has to reach SRE. */

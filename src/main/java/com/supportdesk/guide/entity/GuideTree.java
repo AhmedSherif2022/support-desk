@@ -1,5 +1,6 @@
 package com.supportdesk.guide.entity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.supportdesk.guide.enums.OutcomeType;
 
 import java.util.ArrayList;
@@ -36,13 +37,17 @@ public record GuideTree(String start, Map<String, Step> steps, Map<String, Outco
         }
     }
 
-    public record Step(String question, List<Answer> answers, List<Hint> hints)
+    // E10-S4: every text has an optional Arabic twin (...Ar). Null = not translated yet; the English text is required.
+    // NON_NULL: an untranslated tree is stored exactly as before.
+    public record Step(String question, List<Answer> answers, List<Hint> hints,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String questionAr)
     {
         public Step
         {
             require(question != null && !question.isBlank(), "a step needs a question");
             answers = List.copyOf(Objects.requireNonNull(answers, "answers"));
             hints = hints == null ? List.of() : List.copyOf(hints);
+            questionAr = blankToNull(questionAr);
             require(!answers.isEmpty(), "step '%s' has no answers", question);
             // The fields are not assigned until this constructor ends, so check the parameters, not answer().
             Set<String> keys = new HashSet<>();
@@ -53,6 +58,11 @@ public record GuideTree(String start, Map<String, Step> steps, Map<String, Outco
                 require(keys.contains(hint.answerKey()),
                         "step '%s' hints at a missing answer '%s'", question, hint.answerKey());
             }
+        }
+
+        public Step(String question, List<Answer> answers, List<Hint> hints)
+        {
+            this(question, answers, hints, null);
         }
 
         public Optional<Answer> answer(String key)
@@ -66,29 +76,52 @@ public record GuideTree(String start, Map<String, Step> steps, Map<String, Outco
         }
     }
 
-    public record Answer(String key, String label, String next, String outcome)
+    public record Answer(String key, String label, String next, String outcome,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String labelAr)
     {
         public Answer
         {
             require(key != null && !key.isBlank() && label != null && !label.isBlank(), "an answer needs a key and a label");
             require((next == null) != (outcome == null), "answer '%s' needs exactly one of next or outcome", key);
+            labelAr = blankToNull(labelAr);
+        }
+
+        public Answer(String key, String label, String next, String outcome)
+        {
+            this(key, label, next, outcome, null);
         }
     }
 
-    public record Hint(String errorCode, String answerKey, String text)
+    public record Hint(String errorCode, String answerKey, String text,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String textAr)
     {
         public Hint
         {
             require(errorCode != null && answerKey != null && text != null, "a hint needs errorCode, answerKey and text");
+            textAr = blankToNull(textAr);
+        }
+
+        public Hint(String errorCode, String answerKey, String text)
+        {
+            this(errorCode, answerKey, text, null);
         }
     }
 
-    public record Outcome(OutcomeType type, String result, String customerScript)
+    public record Outcome(OutcomeType type, String result, String customerScript,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) String resultAr,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) String customerScriptAr)
     {
         public Outcome
         {
             require(type != null && result != null && customerScript != null,
                     "an outcome needs type, result and customerScript");
+            resultAr = blankToNull(resultAr);
+            customerScriptAr = blankToNull(customerScriptAr);
+        }
+
+        public Outcome(OutcomeType type, String result, String customerScript)
+        {
+            this(type, result, customerScript, null, null);
         }
     }
 
@@ -152,6 +185,11 @@ public record GuideTree(String start, Map<String, Step> steps, Map<String, Outco
         onPath.remove(key);
         known.put(key, deepest + 1);
         return deepest + 1;
+    }
+
+    private static String blankToNull(String text)
+    {
+        return text == null || text.isBlank() ? null : text.trim();
     }
 
     private static void require(boolean condition, String message, Object... args)

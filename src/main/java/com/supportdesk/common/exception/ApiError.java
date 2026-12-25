@@ -1,5 +1,7 @@
 package com.supportdesk.common.exception;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.supportdesk.common.web.CorrelationId;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
@@ -32,32 +34,39 @@ public record ApiError
         @Schema(description = "Only on GUIDE_HAS_PROBLEMS: what is wrong with the guide tree, one entry per problem (type, stepKey, message).",
                 nullable = true)
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        List<?> problems
+        List<?> problems,
+
+        @Schema(description = "The request's ID, also in the X-Correlation-ID header. Quote it when reporting a problem: "
+                + "every log line of the request carries it.",
+                example = "7b0c2f6e-3a53-4f0e-9d3f-0f5b8c1f2a11", nullable = true)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        String correlationId
 )
 {
 
     public static ApiError of(String code, String message, String path)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null, null);
+        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null, null, CorrelationId.current());
     }
 
     public static ApiError withFields(String code, String message, Map<String, String> fieldErrors, String path)
     {
-        return new ApiError(code, message, fieldErrors, path, Instant.now(), null, null, null, null);
+        return new ApiError(code, message, fieldErrors, path, Instant.now(), null, null, null, null, CorrelationId.current());
     }
 
     public static ApiError retryLater(String code, String message, String path, Instant retryAt, long retryAfterSeconds)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), retryAt, retryAfterSeconds, null, null);
+        return new ApiError(code, message, Map.of(), path, Instant.now(), retryAt, retryAfterSeconds, null, null, CorrelationId.current());
     }
 
     public static ApiError withAttemptsLeft(String code, String message, String path, int attemptsLeft)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, attemptsLeft, null);
+        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, attemptsLeft, null, CorrelationId.current());
     }
 
     public static ApiError withProblems(String code, String message, String path, List<?> problems)
     {
-        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null, List.copyOf(problems));
+        return new ApiError(code, message, Map.of(), path, Instant.now(), null, null, null, List.copyOf(problems),
+                CorrelationId.current());
     }
 }

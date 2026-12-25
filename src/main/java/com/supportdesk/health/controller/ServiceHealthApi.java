@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * HTTP contract for the agent home service-health panel. This is the bank's services (mobile app, payments, …),
- * not this backend's own health at /actuator/health.
+ * not this backend's own health at /health.
  */
 @RequestMapping("/api/service-health")
 @Tag(name = "Service health", description = "Agent home: one row per bank service on MOBILE and on WEB (Mobile app: "

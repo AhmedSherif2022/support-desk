@@ -27,7 +27,8 @@ public final class GuideEditorDtos
 
     private static final String TREE_DESCRIPTION = "The decision tree: start (a step key), steps (key → question, "
             + "answers [key, label, next or outcome], hints [errorCode, answerKey, text]) and outcomes (key → type, "
-            + "result, customerScript). Sent as it is in the editor; the validator checks it before it is stored.";
+            + "result, customerScript). Each text can have an Arabic twin: questionAr, labelAr, textAr, resultAr and "
+            + "customerScriptAr (E10-S4). Sent as it is in the editor; the validator checks it before it is stored.";
 
     public record MatchRulesRequest(
             @Schema(description = "The sub-category the guide troubleshoots.", example = "LOGIN_FAILED")
@@ -113,6 +114,7 @@ public final class GuideEditorDtos
     public record PreviewAnswerDto(
             @Schema(example = "latest") String key,
             @Schema(example = "Yes, the latest version") String label,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String labelAr,
             @Schema(description = "The next step key, or null when this answer ends the guide.", nullable = true)
             String next,
             @Schema(description = "The outcome key, or null when this answer leads to another step.", nullable = true)
@@ -123,9 +125,11 @@ public final class GuideEditorDtos
     public record PreviewStepDto(
             @Schema(example = "app-version") String key,
             @Schema(example = "Is the customer on the latest app version?") String question,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String questionAr,
             List<PreviewAnswerDto> answers,
             @Schema(description = "The hint for the previewed error code, if the step has one.", nullable = true)
-            String hint)
+            String hint,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String hintAr)
     {
     }
 
@@ -133,15 +137,19 @@ public final class GuideEditorDtos
             @Schema(example = "fixed") String key,
             OutcomeType type,
             @Schema(example = "Signed in after the update.") String result,
-            @Schema(description = "What the agent reads to the customer.") String customerScript)
+            @Schema(description = "What the agent reads to the customer.") String customerScript,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String resultAr,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String customerScriptAr)
     {
     }
 
     public record PreviewTakenDto(
             @Schema(example = "app-version") String stepKey,
             String question,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String questionAr,
             @Schema(example = "latest") String answerKey,
-            String answerLabel)
+            String answerLabel,
+            @Schema(description = "The Arabic text; null when the guide has none, then show the English.", nullable = true) String answerLabelAr)
     {
     }
 

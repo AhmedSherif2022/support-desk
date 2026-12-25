@@ -48,7 +48,9 @@ class JobSchedulesTest
         ScheduledPublishJob publish = mock();
         ScheduledTaskRegistrar registrar = new ScheduledTaskRegistrar();
 
-        new JobSchedules(monitor, sla, outbox, reconciliation, publish, Duration.ofMinutes(1), Duration.ofMinutes(2),
+        JobStatusRegistry status = new JobStatusRegistry(Clock.systemUTC());
+        new JobSchedules(monitor, sla, outbox, reconciliation, publish,
+                status, Duration.ofMinutes(1), Duration.ofMinutes(2),
                 Duration.ofSeconds(15), QUARTER, Duration.ofMinutes(3)).configureTasks(registrar);
 
         assertThat(registrar.getTriggerTaskList()).extracting(task -> ((AlignedTrigger) task.getTrigger()).interval())
@@ -60,6 +62,10 @@ class JobSchedulesTest
         verify(outbox).scheduledRun();
         verify(reconciliation).run();
         verify(publish).scheduledRun();
+        // GET /health lists them by these names, and saw every run
+        assertThat(status.all()).extracting(JobStatusRegistry.JobStatus::name).containsExactly("azure-outbox",
+                "azure-reconciliation", "error-monitor", "guide-publish", "sla-refresh");
+        assertThat(status.all()).allMatch(job -> job.state() == JobStatusRegistry.State.OK);
     }
 
     private static Instant next(String now, String lastScheduled)

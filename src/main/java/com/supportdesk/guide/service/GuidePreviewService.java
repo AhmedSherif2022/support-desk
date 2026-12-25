@@ -40,12 +40,13 @@ public class GuidePreviewService
         }
 
         List<PreviewTakenDto> taken = walk.taken().stream()
-                .map(t -> new PreviewTakenDto(t.stepKey(), t.step().question(), t.answer().key(), t.answer().label()))
+                .map(t -> new PreviewTakenDto(t.stepKey(), t.step().question(), t.step().questionAr(),
+                        t.answer().key(), t.answer().label(), t.answer().labelAr()))
                 .toList();
         if (walk.position() instanceof AtOutcome at) {
             return new PreviewDto(versionNumber, version.getState(), taken, true, null,
                     new PreviewOutcomeDto(at.key(), at.outcome().type(), at.outcome().result(),
-                            at.outcome().customerScript()));
+                            at.outcome().customerScript(), at.outcome().resultAr(), at.outcome().customerScriptAr()));
         }
         AtStep at = (AtStep) walk.position();
         return new PreviewDto(versionNumber, version.getState(), taken, false, step(at, errorCode), null);
@@ -54,12 +55,12 @@ public class GuidePreviewService
     private static PreviewStepDto step(AtStep at, String errorCode)
     {
         GuideTree.Step step = at.step();
-        String hint = errorCode == null || errorCode.isBlank() ? null
-                : step.hintFor(errorCode.trim()).map(GuideTree.Hint::text).orElse(null);
-        return new PreviewStepDto(at.key(), step.question(),
+        GuideTree.Hint hint = errorCode == null || errorCode.isBlank() ? null
+                : step.hintFor(errorCode.trim()).orElse(null);
+        return new PreviewStepDto(at.key(), step.question(), step.questionAr(),
                 step.answers().stream()
-                        .map(a -> new PreviewAnswerDto(a.key(), a.label(), a.next(), a.outcome()))
+                        .map(a -> new PreviewAnswerDto(a.key(), a.label(), a.labelAr(), a.next(), a.outcome()))
                         .toList(),
-                hint);
+                hint == null ? null : hint.text(), hint == null ? null : hint.textAr());
     }
 }
