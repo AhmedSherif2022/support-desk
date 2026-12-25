@@ -89,6 +89,26 @@ class IncidentGroupingIntegrationTest
                 "ticketNumbers").doesNotContain("nationalId", "mobile");
     }
 
+    /** The same customer fails on MOBILE and on WEB: one ticket, and both platforms reach the threshold in one pass. */
+    @Test
+    void aTicketInTwoGroupsJoinsOneIncident_andTheOtherGroupStillOpensItsOwn()
+    {
+        long both = newCustomer();
+        error(both, "MOBILE", 5);
+        error(both, "WEB", 4);
+        for (int i = 0; i < 5; i++) {
+            error(newCustomer(), "MOBILE", 5);
+            error(newCustomer(), "WEB", 4);
+        }
+
+        monitorJob.run(JobTrigger.MANUAL);
+
+        assertThat(jdbc.queryForList("SELECT platform FROM incident WHERE error_code = ? ORDER BY platform",
+                String.class, code)).containsExactly("MOBILE", "WEB");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM incident_ticket it JOIN incident i ON i.id = it.incident_id "
+                + "WHERE i.error_code = ?", Integer.class, code)).isEqualTo(11);
+    }
+
     @Test
     void fourCustomersStaySeparateTickets()
     {

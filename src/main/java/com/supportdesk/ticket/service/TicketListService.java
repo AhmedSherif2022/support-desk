@@ -78,12 +78,11 @@ public class TicketListService
 
         int totalItems = sortedRows.size();
         int pageSize = pageable.getPageSize();
-        int pageNumber = pageable.getPageNumber();
-        int fromIndex = pageNumber * pageSize;
         List<TicketListRow> pageContent;
-        if (fromIndex >= totalItems) {
+        if (pageable.getOffset() >= totalItems) {
             pageContent = Collections.emptyList();
         } else {
+            int fromIndex = (int) pageable.getOffset();
             int toIndex = Math.min(fromIndex + pageSize, totalItems);
             pageContent = sortedRows.subList(fromIndex, toIndex);
         }

@@ -79,9 +79,13 @@ public final class GuideEditorDtos
                     example = "sara.adel", nullable = true) String author,
             @Schema(description = "The author's reason, set on submit.", nullable = true) String changeReason,
             @Schema(nullable = true) Instant submittedAt,
+            @Schema(description = "Username of the Reviewer of the last decision.", example = "nour.ibrahim", nullable = true)
+            String reviewedBy,
+            @Schema(description = "The Reviewer's note: on a DRAFT that was sent back, what to change.", nullable = true)
+            String reviewNote,
             @Schema(description = "The rules this version will be matched by once it is live.") MatchRulesDto matchRules,
             @Schema(description = "The stored decision tree.") GuideTree tree,
-            @Schema(description = "What is still wrong. A save is refused for every type except UNREACHABLE; a "
+            @Schema(description = "What is still wrong. A save is refused for every type except UNREACHABLE and EMPTY_OUTCOME; a "
                     + "submit is refused while this list is not empty.") List<GuideProblemDto> problems)
     {
     }

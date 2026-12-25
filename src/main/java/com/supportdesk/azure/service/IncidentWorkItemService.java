@@ -7,9 +7,11 @@ import com.supportdesk.azure.entity.Escalation;
 import com.supportdesk.azure.enums.OutboxAggregate;
 import com.supportdesk.azure.event.AzureWorkItemCreatedEvent;
 import com.supportdesk.azure.repository.EscalationRepository;
+import com.supportdesk.health.enums.BankService;
 import com.supportdesk.incident.entity.Incident;
 import com.supportdesk.incident.enums.IncidentStatus;
 import com.supportdesk.incident.repository.IncidentRepository;
+import com.supportdesk.incident.repository.IncidentTicketRepository;
 import com.supportdesk.ticket.entity.Ticket;
 import com.supportdesk.ticket.entity.TicketCategory;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +23,9 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * E5-S2: a ticket escalated while an incident is open on the same service and error code does not get its own work
@@ -32,7 +36,10 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class IncidentWorkItemService
 {
+    private static final Set<String> FINISHED = Set.of("resolved", "closed", "done");
+
     private final IncidentRepository incidentRepository;
+    private final IncidentTicketRepository incidentTicketRepository;
     private final EscalationRepository escalationRepository;
     private final AzureOutboxService outboxService;
     private final AzureDevOpsProperties props;
@@ -58,12 +65,31 @@ public class IncidentWorkItemService
     @Transactional(readOnly = true)
     public Optional<Incident> openIncidentFor(Ticket ticket)
     {
+        // Already grouped into an open incident: that one, whatever code the ticket itself carries.
+        Optional<Incident> own = incidentTicketRepository.findIncidentIdByTicketId(ticket.getId())
+                .flatMap(incidentRepository::findById)
+                .filter(IncidentWorkItemService::joinable);
+        if (own.isPresent()) {
+            return own;
+        }
         String errorCode = ticket.customerErrorCode();        // null when only the category default is known
         if (errorCode == null) {
             return Optional.empty();
         }
         return incidentRepository.findFirstByServiceAndErrorCodeAndStatusOrderByIdAsc(
-                serviceOf(ticket), errorCode, IncidentStatus.OPEN);
+                BankService.forCategory(ticket.getCategory()), errorCode, IncidentStatus.OPEN)   // AUTHENTICATION -> AUTH
+                .filter(IncidentWorkItemService::joinable);
+    }
+
+    /**
+     * An incident stays OPEN in the portal after SRE finished its work item. A ticket that joined then would wait for a
+     * change that never comes, so it gets a work item of its own.
+     */
+    private static boolean joinable(Incident incident)
+    {
+        String state = incident.getAzureState();
+        return incident.getStatus() == IncidentStatus.OPEN
+                && (state == null || !FINISHED.contains(state.trim().toLowerCase(Locale.ROOT)));
     }
 
     /** One work item per incident: the outbox key INCIDENT-n is unique, so calling this twice is harmless. */

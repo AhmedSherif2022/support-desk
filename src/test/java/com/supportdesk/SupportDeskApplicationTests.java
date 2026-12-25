@@ -91,10 +91,11 @@ class SupportDeskApplicationTests
                 // E7 Member 3: review queue and diff
                 .andExpect(jsonPath("$.paths['/api/review/guides'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/review/guides/{id}/versions/{v}/diff'].get").exists())
-                // E7 Member 4: decision, rollback, live updates
+                // E7 Member 4: decision, rollback; its live updates moved to the E9 stream
                 .andExpect(jsonPath("$.paths['/api/review/guides/{id}/versions/{v}/decision'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/guides/{id}/versions/{v}/rollback'].post").exists())
-                .andExpect(jsonPath("$.paths['/api/guides/updates'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/guides/updates']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/notifications/stream'].get").exists())
                 .andExpect(jsonPath("$.components.schemas.ReviewDecision.description").exists())
                 .andExpect(jsonPath("$.components.schemas.GuideChangeType.description").exists())
                 .andExpect(jsonPath("$.components.schemas.ApiError.properties.problems").exists())

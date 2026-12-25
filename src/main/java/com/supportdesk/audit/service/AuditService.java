@@ -46,7 +46,7 @@ public class AuditService
                 .afterState(toJson(after))
                 .endpoint(request == null ? null : request.getRequestURI())
                 .httpMethod(request == null ? null : request.getMethod())
-                .ipAddress(request == null ? null : request.getRemoteAddr())   // never X-Forwarded-For, see SecurityErrorWriter
+                .ipAddress(request == null ? null : ipOf(request))   // never X-Forwarded-For, see SecurityErrorWriter
                 .timestamp(clock.instant())
                 .build());
     }
@@ -59,6 +59,13 @@ public class AuditService
         AuthenticatedUser user = authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser badge
                 ? badge : null;
         record(action, user, entity, entityId, before, after);
+    }
+
+    /** Cut to the column: behind a proxy the address can be text the client sent, and a refused insert would undo the lockout. */
+    private static String ipOf(HttpServletRequest request)
+    {
+        String ip = request.getRemoteAddr();
+        return ip == null || ip.length() <= 45 ? ip : ip.substring(0, 45);
     }
 
     private String toJson(Object value)

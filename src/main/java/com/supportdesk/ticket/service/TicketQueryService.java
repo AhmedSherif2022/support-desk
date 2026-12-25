@@ -73,8 +73,11 @@ public class TicketQueryService
         // E5-S6: a With SRE ticket that follows an incident is never offered Ask SRE for update.
         Set<Long> inIncident = incidentMembership.ticketsInIncidents(openTickets.stream()
                 .filter(ticket -> ticket.getStatus() == TicketStatus.WITH_SRE).map(Ticket::getId).toList());
+        Set<Long> notSentToSre = incidentMembership.notSentToSre(openTickets.stream()
+                .filter(ticket -> ticket.getStatus() == TicketStatus.ESCALATED).map(Ticket::getId).toList());
         List<QueueTicketResponse> open = openTickets.stream()
-                .map(ticket -> toResponse(ticket, now, hasGuide.test(ticket), inIncident.contains(ticket.getId())))
+                .map(ticket -> toResponse(ticket, now, hasGuide.test(ticket), inIncident.contains(ticket.getId()),
+                        notSentToSre.contains(ticket.getId())))
                 .sorted(order(order))
                 .toList();
 
@@ -85,10 +88,11 @@ public class TicketQueryService
         return new QueueResponse(selected, counts(open), visible);
     }
 
-    private QueueTicketResponse toResponse(Ticket ticket, Instant now, boolean guideAvailable, boolean inIncident)
+    private QueueTicketResponse toResponse(Ticket ticket, Instant now, boolean guideAvailable, boolean inIncident,
+                                           boolean notSentToSre)
     {
         SlaSnapshot snapshot = slaService.evaluate(ticket, now);
-        NextAction next = NextAction.resolve(ticket.getStatus(), snapshot.state(), guideAvailable, inIncident);
+        NextAction next = NextAction.resolve(ticket.getStatus(), snapshot.state(), guideAvailable, inIncident, notSentToSre);
         return new QueueTicketResponse(
                 ticket.getId(),
                 ticket.displayNumber(),

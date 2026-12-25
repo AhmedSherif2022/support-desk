@@ -22,6 +22,7 @@ import com.supportdesk.common.exception.ApiException;
 import com.supportdesk.common.exception.BusinessRuleException;
 import com.supportdesk.ticket.entity.Ticket;
 import com.supportdesk.ticket.enums.StepActor;
+import com.supportdesk.ticket.enums.TicketStatus;
 import com.supportdesk.ticket.enums.TicketStep;
 import com.supportdesk.ticket.service.TicketService;
 import lombok.RequiredArgsConstructor;
@@ -70,8 +71,11 @@ public class EscalationService
         String reason = request.reason().trim();
 
         // Troubleshooting -> Escalated; anything else is refused with 422 INVALID_STATUS_TRANSITION (and audited).
-        ticketService.applyStep(ticket, TicketStep.HAND_OVER, StepActor.SYSTEM, agent,
-                "Escalated to SRE (" + request.urgency() + "): " + reason);
+        // Already Escalated without an escalation: a guide ended in Escalate (E4-S3) and this is its dialog.
+        if (ticket.getStatus() != TicketStatus.ESCALATED) {
+            ticketService.applyStep(ticket, TicketStep.HAND_OVER, StepActor.SYSTEM, agent,
+                    "Escalated to SRE (" + request.urgency() + "): " + reason);
+        }
 
         Instant now = clock.instant();
         Escalation escalation = escalationRepository.save(new Escalation(ticket, reason, request.urgency(), agent, now));

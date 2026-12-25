@@ -73,7 +73,7 @@ public class GuideOutcomeService
                 }
             }
             case ESCALATE ->
-                // TODO (E5 Azure DevOps): open the escalation dialog and create the work item with this run's path.
+                // The screen now opens the escalation dialog: POST /api/tickets/{number}/escalation tells SRE.
                     ticketService.applyStep(ticket, TicketStep.GUIDE_HAND_OVER, StepActor.GUIDE, agent, null);
         }
 

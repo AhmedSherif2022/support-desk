@@ -1,12 +1,14 @@
 package com.supportdesk.common.exception;
 import com.supportdesk.auth.exception.InvalidCredentialsException;
 import com.supportdesk.common.enums.ErrorCode;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -115,6 +118,10 @@ public class GlobalExceptionHandler
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest request) {
+        // The user closed a screen that held a live stream (E9-S2): nobody is left to answer, and nothing went wrong.
+        if (ex instanceof IOException && request.getDispatcherType() == DispatcherType.ASYNC) {
+            return null;
+        }
         // Spring's own web errors (wrong HTTP method, unknown URL...) already know their status.
         if (ex instanceof ErrorResponse errorResponse) {
             return ResponseEntity
@@ -129,6 +136,7 @@ public class GlobalExceptionHandler
     private static ResponseEntity<ApiError> error(ErrorCode code, HttpServletRequest request) {
         return ResponseEntity
                 .status(code.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)   // also to a client that only asked for an event stream
                 .body(ApiError.of(code.name(), code.getMessage(), request.getRequestURI()));
     }
 }

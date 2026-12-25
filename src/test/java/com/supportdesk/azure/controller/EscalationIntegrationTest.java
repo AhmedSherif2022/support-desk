@@ -97,6 +97,10 @@ class EscalationIntegrationTest
                 .andExpect(jsonPath("$.azureState").value("New"))
                 .andReturn().getResponse().getContentAsString();
         long workItemId = ((Number) JsonPath.read(json, "$.workItemId")).longValue();
+        // E9: the ticket's agent hears it, under the ticket's number (the outbox itself only knows the database id)
+        mockMvc.perform(get("/api/notifications/summary").header(HttpHeaders.AUTHORIZATION, agent))
+                .andExpect(jsonPath("$.latestUnread[0].type").value("WORK_ITEM_CREATED"))
+                .andExpect(jsonPath("$.latestUnread[0].ticketNumber").value("#" + ticket));
 
         // what Azure received: every field, and no personal data even though the agent typed it
         WorkItemRequest sent = azure.requestFor(workItemId);
@@ -108,6 +112,24 @@ class EscalationIntegrationTest
                 .doesNotContainIgnoringCase("ahmed ali");
         assertThat(newAudit(AuditAction.TICKET_ESCALATED)).extracting(AuditLog::getEntityId)
                 .contains(String.valueOf(ticket));
+    }
+
+    /** E4-S3 then E5-S1: the guide moves the ticket to Escalated, and the dialog still has to reach SRE. */
+    @Test
+    void aGuideThatEndedInEscalateIsStillSentToSre() throws Exception
+    {
+        long ticket = troubleshootingTicket();
+        jdbc.update("UPDATE tickets SET status = 'ESCALATED' WHERE ticket_number = ?", ticket);   // GUIDE_HAND_OVER
+        ticket(ticket).andExpect(jsonPath("$.nextAction").value("ESCALATE"));
+
+        escalate(ticket, "{\"reason\":\"The guide ended in Escalate.\",\"urgency\":\"HIGH\"}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.ticketStatus").value("ESCALATED"));
+        worker.runOnce();
+
+        escalation(ticket).andExpect(jsonPath("$.syncStatus").value("SYNCED"));
+        ticket(ticket).andExpect(jsonPath("$.nextAction").value("WAIT_FOR_SRE"));
+        escalate(ticket, "{\"reason\":\"The guide ended in Escalate, again.\",\"urgency\":\"HIGH\"}")
+                .andExpect(jsonPath("$.code").value("ALREADY_ESCALATED"));
     }
 
     @Test
@@ -207,6 +229,11 @@ class EscalationIntegrationTest
     private ResultActions escalate(long ticket, String body) throws Exception
     {
         return postJson("/api/tickets/" + ticket + "/escalation", body);
+    }
+
+    private ResultActions ticket(long ticket) throws Exception
+    {
+        return mockMvc.perform(get("/api/tickets/" + ticket).header(HttpHeaders.AUTHORIZATION, agent));
     }
 
     private ResultActions escalation(long ticket) throws Exception

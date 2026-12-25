@@ -1,6 +1,7 @@
 package com.supportdesk.customer.service;
 
 import com.supportdesk.common.exception.ApiException;
+import com.supportdesk.customer.event.SearchRateLimitedEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -8,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,7 +65,8 @@ class CustomerRulesTest
     {
         Instant t0 = Instant.parse("2026-11-02T10:00:00Z");
         MovableClock clock = new MovableClock(t0);
-        SearchRateLimiter limiter = new SearchRateLimiter(clock);
+        List<Object> told = new ArrayList<>();
+        SearchRateLimiter limiter = new SearchRateLimiter(clock, told::add);
 
         for (int i = 0; i < 30; i++) {
             limiter.check(7L);
@@ -71,6 +75,10 @@ class CustomerRulesTest
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException) ex).getCode())
                 .isEqualTo("TOO_MANY_SEARCHES");
+
+        assertThatThrownBy(() -> limiter.check(7L)).isInstanceOf(ApiException.class);
+        assertThat(told).containsExactly(                   // E9-S1: the leader is told once, not on every refusal
+                new SearchRateLimitedEvent(7L, 30, Duration.ofMinutes(10)));
 
         limiter.check(8L);                                  // another agent has their own budget
         clock.now = t0.plus(Duration.ofMinutes(10).plusSeconds(1));

@@ -33,6 +33,10 @@ public interface EscalationRepository extends JpaRepository<Escalation, Long>
     @Query("SELECT e.ticket.id FROM Escalation e WHERE e.incidentId IS NOT NULL AND e.ticket.id IN :ticketIds")
     List<Long> findTicketIdsInIncidents(@Param("ticketIds") Collection<Long> ticketIds);
 
+    /** The ones among these tickets that were sent to SRE. */
+    @Query("SELECT e.ticket.id FROM Escalation e WHERE e.ticket.id IN :ticketIds")
+    List<Long> findTicketIdsIn(@Param("ticketIds") Collection<Long> ticketIds);
+
     /** E5-S4 reconciliation: the work items we believe are in sync. */
     @Query("SELECT DISTINCT e.workItemId FROM Escalation e WHERE e.syncStatus = :status AND e.workItemId IS NOT NULL")
     List<Long> findWorkItemIdsBySyncStatus(@Param("status") SyncStatus status);

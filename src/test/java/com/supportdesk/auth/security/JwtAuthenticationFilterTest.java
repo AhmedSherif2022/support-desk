@@ -65,7 +65,7 @@ class JwtAuthenticationFilterTest
                         Duration.ofMinutes(15), Duration.ofMinutes(30), false), clock);
         authService = new AuthService(
                 userRepository, mock(PasswordEncoder.class), mock(LoginAttemptService.class), jwtService, refreshTokenService,
-                mock(AuditService.class), mock(PasswordDigest.class), mock(DecoyLoginAttempts.class));
+                mock(AuditService.class), mock(PasswordDigest.class), mock(DecoyLoginAttempts.class), event -> { });
         filter = new JwtAuthenticationFilter(jwtService, userRepository, clock);
 
         user = new User("agent", "hash", "Agent Smith", "agent@example.com", "+201000000000", Role.AGENT);

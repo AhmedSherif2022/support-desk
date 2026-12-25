@@ -119,10 +119,15 @@ public class IncidentGroupingService
         }
 
         int linked = 0;
+        Set<Long> taken = new HashSet<>();                         // a ticket joins one incident only
         for (Map.Entry<GroupKey, List<Signal>> group : groups.entrySet()) {
             List<Signal> signals = new ArrayList<>(group.getValue());
+            signals.removeIf(signal -> taken.contains(signal.ticket().getId()));
+            if (signals.isEmpty()) {
+                continue;
+            }
             signals.sort(Comparator.comparing(Signal::at));        // stable: ties keep the query order
-            linked += groupOne(group.getKey(), signals, minCustomers, window, now);
+            linked += groupOne(group.getKey(), signals, minCustomers, window, now, taken);
         }
         return linked;
     }
@@ -142,7 +147,8 @@ public class IncidentGroupingService
     }
 
 
-    private int groupOne(GroupKey key, List<Signal> signals, int minCustomers, Duration window, Instant now)
+    private int groupOne(GroupKey key, List<Signal> signals, int minCustomers, Duration window, Instant now,
+                         Set<Long> taken)
     {
         Incident incident = incidentRepository.findByErrorCodeAndPlatformAndStatus(
                 key.errorCode(), key.platform(), IncidentStatus.OPEN).orElse(null);
@@ -153,7 +159,7 @@ public class IncidentGroupingService
         // still on. The window only decides when a NEW incident opens. (Most tickets are already linked when they are
         // created, by OpenIncidentLinker; this catches the rest.)
         if (incident != null) {
-            return link(incident, remaining, now, false);
+            return link(incident, remaining, now, false, taken);
         }
 
         // No OPEN incident: every burst that reaches the threshold on its own is grouped. The first opens the
@@ -168,8 +174,8 @@ public class IncidentGroupingService
                 incident = incidentRepository.save(new Incident(key.errorCode(), key.platform(), first.service(),
                         first.at(), members.get(members.size() - 1).at()));
             }
-            linked += link(incident, members, now, created);
-            remaining.removeAll(members);
+            linked += link(incident, members, now, created, taken);
+            remaining.removeIf(signal -> taken.contains(signal.ticket().getId()));
         }
         return linked;
     }
@@ -226,7 +232,7 @@ public class IncidentGroupingService
 
 
     /** Links the signals' tickets (once each), makes them CRITICAL, marks errors GROUPED and refreshes the counts. */
-    private int link(Incident incident, List<Signal> signals, Instant now, boolean created)
+    private int link(Incident incident, List<Signal> signals, Instant now, boolean created, Set<Long> taken)
     {
         Map<Long, Ticket> tickets = new LinkedHashMap<>();
         int fromAgents = 0;
@@ -242,6 +248,7 @@ public class IncidentGroupingService
             incidentTicketRepository.save(new IncidentTicket(incident, ticket, now));
             ticket.raisePriorityToCritical();
         }
+        taken.addAll(tickets.keySet());
 
         int affected = incidentTicketRepository.countDistinctCustomers(incident.getId());
         incident.recordLinkedErrors(signals.get(0).at(), signals.get(signals.size() - 1).at(), affected);

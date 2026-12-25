@@ -26,6 +26,8 @@ import com.supportdesk.ticket.entity.TicketCategory;
 import com.supportdesk.ticket.enums.TicketOrigin;
 import com.supportdesk.ticket.enums.TicketPriority;
 import com.supportdesk.ticket.enums.StepActor;
+import com.supportdesk.ticket.enums.SlaState;
+import com.supportdesk.ticket.dto.SlaSnapshot;
 import com.supportdesk.ticket.enums.TicketStatus;
 import com.supportdesk.ticket.enums.TicketStep;
 import com.supportdesk.ticket.event.TicketCreatedEvent;
@@ -232,6 +234,12 @@ public class TicketService
         }
 
         Instant now = clock.instant();
+        // A line crossed since the last SLA check is announced here: the state saved below would hide it from that check.
+        SlaState previous = ticket.getSlaState();
+        SlaSnapshot before = slaService.evaluate(ticket, now);
+        if (ticket.isOpen() && !ticket.isTriage() && ticket.updateSlaState(before.state())) {
+            SlaScheduler.publishCrossing(events, ticket, previous, before, now);
+        }
         ticket.moveTo(to, now);
         ticket.updateSlaState(slaService.evaluate(ticket, now).state());
 
@@ -284,7 +292,7 @@ public class TicketService
                 : guideRuns.findByTicketIdAndCompletedAtIsNull(ticket.getId()).map(GuideRun::getId).orElse(null);
         StepActor actor = currentActor();
         TicketDto dto = TicketMapper.toDto(ticket, stepMachine.available(ticket.getStatus(), actor), slaService.evaluate(ticket),
-                guideMatcher.hasGuideFor(ticket), activeRun, inIncident(ticket));
+                guideMatcher.hasGuideFor(ticket), activeRun, inIncident(ticket), notSentToSre(ticket));
         return actor == StepActor.REVIEWER ? dto.withoutCustomer() : dto;   // E1-S2: the Reviewer never sees customer data
     }
 
@@ -292,6 +300,13 @@ public class TicketService
     private boolean inIncident(Ticket ticket)
     {
         return ticket.getStatus() == TicketStatus.WITH_SRE && incidentMembership.incidentOf(ticket.getId()).isPresent();
+    }
+
+    /** Only Escalated depends on it, so other tickets skip the lookup. */
+    private boolean notSentToSre(Ticket ticket)
+    {
+        return ticket.getStatus() == TicketStatus.ESCALATED
+                && !incidentMembership.notSentToSre(List.of(ticket.getId())).isEmpty();
     }
 
     private StepActor currentActor()

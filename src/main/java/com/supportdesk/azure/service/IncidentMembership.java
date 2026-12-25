@@ -41,4 +41,18 @@ public class IncidentMembership
         inIncident.addAll(escalations.findTicketIdsInIncidents(ticketIds));
         return inIncident;
     }
+
+    /**
+     * The ones among these Escalated tickets that SRE does not have yet: a guide ended in Escalate and the agent has not
+     * filled in the escalation dialog.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> notSentToSre(Collection<Long> escalatedTicketIds)
+    {
+        Set<Long> waiting = new HashSet<>(escalatedTicketIds);
+        if (!waiting.isEmpty()) {
+            escalations.findTicketIdsIn(escalatedTicketIds).forEach(waiting::remove);
+        }
+        return waiting;
+    }
 }

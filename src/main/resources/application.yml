@@ -23,6 +23,14 @@ spring:
     enabled: true
     default-schema: public
     schemas: public
+  http:
+    client:                             # Azure DevOps calls: without these a hung call never ends
+      connect-timeout: 5s
+      read-timeout: 15s
+  task:
+    scheduling:
+      pool:
+        size: 3                         # two jobs call Azure; the rest (SLA, monitor, heartbeat) must not wait for them
   data:
     web:
       pageable:

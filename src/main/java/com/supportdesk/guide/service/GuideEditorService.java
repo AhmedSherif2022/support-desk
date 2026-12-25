@@ -219,13 +219,14 @@ public class GuideEditorService
     // ---- tree ----
 
     /**
-     * The editor's JSON as a GuideTree, or a 422 with every problem the validator finds. UNREACHABLE alone does not
-     * stop a save; GuideTree accepts such a tree and the problem comes back in the response.
+     * The editor's JSON as a GuideTree, or a 422 with every problem the validator finds. An unreachable step or an
+     * outcome not written yet does not stop a save: the problem comes back in the response and blocks the submit.
      */
     private GuideTree storableTree(JsonNode json)
     {
         List<GuideProblem> blocking = validator.validate(json).stream()
-                .filter(problem -> problem.type() != GuideProblemType.UNREACHABLE)
+                .filter(problem -> problem.type() != GuideProblemType.UNREACHABLE
+                        && problem.type() != GuideProblemType.EMPTY_OUTCOME)
                 .toList();
         if (!blocking.isEmpty()) {
             throw new ProblemsException(ErrorCode.GUIDE_HAS_PROBLEMS, "The guide cannot be saved with "
@@ -327,6 +328,7 @@ public class GuideEditorService
                 version.getBasedOnVersion() == null ? null : version.getBasedOnVersion().getVersionNumber(),
                 version.getAuthor() == null ? null : version.getAuthor().getUsername(),
                 version.getChangeReason(), version.getSubmittedAt(),
+                version.getReviewedBy() == null ? null : version.getReviewedBy().getUsername(), version.getReviewNote(),
                 matchRulesDto(version.effectiveMatchRules()), version.getTree(), problems(version.getTree()));
     }
 

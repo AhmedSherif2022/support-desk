@@ -75,7 +75,7 @@ public class GuideAnalyticsService
     private static Optional<FixNextDto> verdict(List<GuideStats> guides, Map<Long, List<StoppedStep>> stepsByGuide)
     {
         return guides.stream()
-                .filter(guide -> guide.runs() >= VERDICT_MIN_RUNS)
+                .filter(guide -> guide.runs() >= VERDICT_MIN_RUNS && guide.fixScore() > 0)   // nothing to fix, no verdict
                 .sorted(Comparator.comparingDouble(GuideStats::fixScore).reversed()
                         .thenComparing(Comparator.comparingLong(GuideStats::runs).reversed())
                         .thenComparing(GuideStats::title))

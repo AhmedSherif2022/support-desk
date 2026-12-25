@@ -82,7 +82,17 @@ public final class GuideLibraryDtos
             @Schema(description = "The version agents run today; null when the guide was never published.",
                     nullable = true) GuideVersionViewDto liveVersion,
             @Schema(description = "The version being edited or reviewed; null when none is open.",
-                    nullable = true) GuideVersionViewDto openVersion)
+                    nullable = true) GuideVersionViewDto openVersion,
+            @Schema(description = "Every version, newest first. A RETIRED one can be rolled back to.")
+            List<GuideVersionRowDto> versions)
+    {
+    }
+
+    public record GuideVersionRowDto(
+            @Schema(example = "2") int versionNumber,
+            @Schema(example = "RETIRED") GuideVersionState state,
+            @Schema(description = "When it became live; null for a version that never was.", nullable = true)
+            Instant publishedAt)
     {
     }
 }

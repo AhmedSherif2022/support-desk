@@ -6,6 +6,7 @@ import com.supportdesk.audit.service.AuditService;
 import com.supportdesk.auth.dto.LoginResponse;
 import com.supportdesk.auth.entity.RefreshToken;
 import com.supportdesk.auth.entity.User;
+import com.supportdesk.auth.event.UserLoggedOutEvent;
 import com.supportdesk.auth.exception.AccountLockedException;
 import com.supportdesk.auth.exception.InvalidCredentialsException;
 import com.supportdesk.auth.exception.InvalidRefreshTokenException;
@@ -14,6 +15,7 @@ import com.supportdesk.auth.security.AuthenticatedUser;
 import com.supportdesk.common.exception.ApiException;
 import com.supportdesk.common.exception.UnauthenticatedException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -38,6 +40,7 @@ public class AuthService {
     private final AuditService auditService;
     private final PasswordDigest passwordDigest;
     private final DecoyLoginAttempts decoyAttempts;
+    private final ApplicationEventPublisher events;
 
 
 
@@ -111,5 +114,6 @@ public class AuthService {
                 .orElseThrow(UnauthenticatedException::new);
         user.revokeTokens();                                      // old access tokens stop working
         refreshTokenService.deleteByUserId(user.getId());         // refresh token deleted → /refresh fails
+        events.publishEvent(new UserLoggedOutEvent(user.getId()));   // open notification streams end
     }
 }

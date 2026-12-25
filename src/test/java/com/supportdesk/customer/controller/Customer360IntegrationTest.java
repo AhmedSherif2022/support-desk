@@ -133,6 +133,23 @@ class Customer360IntegrationTest
         open(SARA, "").andExpect(status().isForbidden());
     }
 
+    /** A double-clicked Confirm leaves two open verifications; ending the call, or logging out, must end both. */
+    @Test
+    void endingTheCallOrLoggingOutEndsEveryOpenVerification() throws Exception
+    {
+        for (String end : List.of("/api/customers/" + SARA + "/end-call", "/api/auth/logout")) {
+            verify(SARA, "DATE_OF_BIRTH", "MOBILE_ON_FILE").andExpect(status().isOk());
+            jdbc.update("INSERT INTO caller_verifications (customer_id, agent_id, verified_at, expires_at, created_at, "
+                    + "updated_at, version) SELECT customer_id, agent_id, verified_at - interval '1 second', expires_at, "
+                    + "created_at, updated_at, version FROM caller_verifications ORDER BY id DESC LIMIT 1");
+
+            mockMvc.perform(post(end).header(HttpHeaders.AUTHORIZATION, token)).andExpect(status().is2xxSuccessful());
+
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM caller_verifications WHERE ended_at IS NULL AND agent_id = "
+                    + "(SELECT agent_id FROM caller_verifications ORDER BY id DESC LIMIT 1)", Long.class)).isZero();
+        }
+    }
+
     @Test
     void callerFailedIsAuditedAndShowsNothing() throws Exception
     {

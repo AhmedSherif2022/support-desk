@@ -32,7 +32,7 @@ import java.util.Map;
 /**
  * E7-S6: makes a version LIVE, for the Reviewer's APPROVE_NOW and for {@link ScheduledPublishJob}. In one transaction
  * the old LIVE version is retired, the new one goes live, its match rules become the guide's, and the publish is
- * audited. Agents' screens are told after the commit ({@link GuideUpdateBroadcaster}). Runs are never touched: each
+ * audited. Agents' screens are told after the commit (NotificationStreamService). Runs are never touched: each
  * one points at the version it started on.
  */
 @Slf4j
@@ -109,7 +109,7 @@ public class GuidePublisher
         return retired;
     }
 
-    /** 422 with the list while the version's tree has any problem (a stored tree can only have UNREACHABLE steps). */
+    /** 422 with the list while the version's tree has any problem (a stored tree can have UNREACHABLE steps and EMPTY_OUTCOMEs). */
     void requireNoProblems(GuideVersion version)
     {
         List<GuideProblemDto> problems = GuideEditorService.toDtos(validator.validate(version.getTree()));

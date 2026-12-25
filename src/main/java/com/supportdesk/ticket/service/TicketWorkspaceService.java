@@ -32,7 +32,8 @@ import java.util.Set;
 public class TicketWorkspaceService
 {
     private static final Set<AuditAction> TIMELINE = Set.of(AuditAction.TICKET_CREATED, AuditAction.TICKET_STATUS_CHANGED,
-            AuditAction.SRE_UPDATE_REQUESTED);                          // E5-S6: "the timeline records it"
+            AuditAction.SRE_UPDATE_REQUESTED,                           // E5-S6: "the timeline records it"
+            AuditAction.ERROR_EVENT_JOINED);                            // E6-S2: a repeated error joined this ticket
 
     private final TicketService ticketService;
     private final TicketContactRepository contactRepository;
